@@ -2,124 +2,321 @@
 // conversa por texto, horario e clima iguais para todos.
 // Sem dependencias: roda com "node server.js" em qualquer
 // hospedagem gratuita de Node (Render, Railway, Fly etc.).
-// Codigo do mundo: variavel de ambiente BELORA_CODIGO.
-// Sem ela, aceita o codigo que vier no servidor.txt do jogo,
-// mas o certo e definir a variavel na hospedagem.
+//
+// Protecao (2026-12-19): o codigo do mundo vem SOMENTE da
+// variavel de ambiente BELORA_CODIGO. Sem ela o servidor
+// recusa entrar (fecha a porta em vez de abrir para todos).
+// Limites de requisicoes, chat, passos e clientes, validacao
+// de coordenadas/nome/mensagem, anti-teleporte, nome ativo
+// sem duplicar e sessao que nao vaza para os outros
+// jogadores. Limite honesto: quem tem o pacote do jogo tem
+// o codigo do mundo no servidor.txt; a protecao forte de
+// verdade vem com contas/criacao de personagem no futuro.
 const http = require('http');
 const crypto = require('crypto');
 const PORT = process.env.PORT || 3000;
 const CODIGO = process.env.BELORA_CODIGO || '';
+if (!CODIGO) console.log('AVISO: BELORA_CODIGO nao definido; entradas recusadas.');
+else if (CODIGO.length < 12) console.log('AVISO: BELORA_CODIGO curto; use um codigo longo.');
+
 // Epoca fixa do mundo: 2026-12-19 as 0 horas no horario de
 // Brasilia (UTC-3) foi Heliórym, dia 1 de Álvorim do ano 500,
-// 0 horas no jogo. O relogio do mundo e calculado a partir
-// desta data fixa, correndo 3x o tempo real — nunca a partir
-// de quando o servidor acordou. Assim, o plano gratuito
-// dormir, reiniciar ou redeployar nunca volta o horario a
-// zero: ele continua passando mesmo com todos fora.
+// 0 horas no jogo. O relogio corre 3x o tempo real a partir
+// desta data fixa, nunca de quando o servidor acordou.
 const EPOCA_MUNDO_MS = Date.UTC(2026, 11, 19, 3, 0, 0);
 function mundoSegundosAgora() {
   return Math.max(0, Math.floor((Date.now() - EPOCA_MUNDO_MS) / 1000 * 3));
 }
-const jogadores = new Map(); // id -> dados
-const conversas = []; // {id, nome, texto, quando}
-// Fila de eventos de passo com horario: cada passo de cada
-// jogador vira um evento numerado, para o outro cliente tocar
-// os passos na cadencia real, sem perder nem juntar tudo.
-const eventosPasso = []; // {seq, id, x, y, z, superficie, quando}
-// Comeca no relogio atual: se o servidor reiniciar, os numeros
-// novos continuam maiores que os de antes da queda, e nenhum
-// passo se perde na reconexao.
-let seqEvento = Date.now();
 function climaAgora() {
-  // Periodos de 4 minutos reais contados da epoca fixa do
-  // mundo, deterministicos: todos veem o mesmo clima, ele
-  // muda sozinho com o tempo e nao reinicia quando o
-  // servidor dorme e acorda.
   const periodo = Math.floor((Date.now() - EPOCA_MUNDO_MS) / 240000);
   const h = crypto.createHash('sha256').update('belora-clima-' + periodo).digest()[0] % 100;
   if (h < 42) return 0; if (h < 58) return 1; if (h < 78) return 2;
   if (h < 91) return 3; return 4;
+}
+
+// --- Limites (jogo normal: consulta a cada 120 ms, correr a
+// 6 passos/s; os tetos ficam bem acima disso) ---
+const MAX_CORPO = 8192;
+const MAX_JOGADORES = 100;
+const MAX_SESSOES_POR_IP = 8;
+const MAX_EVENTOS_POR_PEDIDO = 40;
+const MAX_CONVERSAS_GUARDADAS = 200;
+const MAX_EVENTOS_GUARDADOS = 2000;
+const SUPERFICIES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+const jogadores = new Map(); // id interno (segredo da sessao) -> dados
+const conversas = [];
+const eventosPasso = [];
+let seqEvento = Date.now();
+const baldes = new Map(); // chave -> {fichas, quando} limite por ritmo
+const falhasCodigo = new Map(); // ip -> {vezes, desde, bloqueadoAte}
+
+function gastarFicha(chave, capacidade, porSegundo, custo) {
+  const agora = Date.now();
+  let b = baldes.get(chave);
+  if (!b) { b = {fichas: capacidade, quando: agora}; baldes.set(chave, b); }
+  b.fichas = Math.min(capacidade, b.fichas + (agora - b.quando) / 1000 * porSegundo);
+  b.quando = agora;
+  if (b.fichas < custo) return false;
+  b.fichas -= custo;
+  return true;
 }
 function limpar() {
   const agora = Date.now();
   for (const [id, j] of jogadores) if (agora - j.visto > 60000) jogadores.delete(id);
   while (conversas.length && agora - conversas[0].quando > 120000) conversas.shift();
   while (eventosPasso.length && agora - eventosPasso[0].quando > 30000) eventosPasso.shift();
+  if (baldes.size > 5000) for (const [k, b] of baldes) if (agora - b.quando > 600000) baldes.delete(k);
+  for (const [ip, f] of falhasCodigo)
+    if (agora - f.desde > 600000 && agora > f.bloqueadoAte) falhasCodigo.delete(ip);
 }
-function responder(res, linhas) {
-  res.writeHead(200, {'Content-Type': 'text/plain; charset=utf-8'});
+function responder(res, status, linhas) {
+  if (res.writableEnded) return;
+  res.writeHead(status, {
+    'Content-Type': 'text/plain; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
   res.end(linhas.join('\n') + '\n');
 }
+function ipDoPedido(req) {
+  // Atrás do Render, o primeiro endereco do X-Forwarded-For e
+  // o do visitante; sem ele, o endereco da conexao.
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const ip = /^[0-9a-fA-F:.]{3,45}$/.test(xff) ? xff : (req.socket.remoteAddress || 'desconhecido');
+  return ip.slice(0, 45);
+}
+function codigoConfere(recebido) {
+  if (!CODIGO || typeof recebido !== 'string' || recebido.length > 128) return false;
+  const a = crypto.createHash('sha256').update(recebido).digest();
+  const b = crypto.createHash('sha256').update(CODIGO).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+function textoLimpo(valor, maximo) {
+  return String(valor || '')
+    .replace(/[\u0000-\u001f\u007f|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maximo)
+    .trim();
+}
+function inteiro(valor) {
+  if (!/^-?\d{1,16}$/.test(String(valor || ''))) return null;
+  return parseInt(valor, 10);
+}
+function nomeNormalizado(nome) {
+  return nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+function nomeDeExibicao(j) {
+  // Ninguem se passa por quem ja esta no mundo: nome ativo
+  // repetido ganha numero no fim (Kleyton, Kleyton (2)...).
+  const base = nomeNormalizado(j.nomeBase);
+  const agora = Date.now();
+  const usados = new Set();
+  for (const [id, o] of jogadores) {
+    if (id === j.id || agora - o.visto > 20000) continue;
+    if (nomeNormalizado(o.nomeBase) === base) usados.add(o.nome);
+  }
+  if (!usados.has(j.nomeBase)) return j.nomeBase;
+  for (let n = 2; n < 100; n++) {
+    const candidato = j.nomeBase + ' (' + n + ')';
+    if (!usados.has(candidato)) return candidato;
+  }
+  return j.nomeBase + ' (' + j.publico.slice(0, 4) + ')';
+}
+function posicaoValida(x, y, z) {
+  return x !== null && y !== null && z !== null &&
+    x >= 1 && x <= 500 && y >= 1 && y <= 500 && z >= 0 && z <= 20;
+}
+
 const servidor = http.createServer((req, res) => {
-  if (req.method === 'GET') {
-    responder(res, ['ok=1', 'servico=Belora online',
+  req.on('error', () => {});
+  res.on('error', () => {});
+  const ip = ipDoPedido(req);
+  let caminho = '/';
+  try { caminho = new URL(req.url, 'http://belora').pathname; } catch (e) { /* generico abaixo */ }
+  if (!gastarFicha('req:' + ip, 80, 40, 1)) {
+    responder(res, 429, ['ok=0', 'erro=limite']); return;
+  }
+  if (req.method === 'GET' && caminho === '/') {
+    responder(res, 200, ['ok=1', 'servico=Belora online',
       'mundoSegundos=' + mundoSegundosAgora(), 'clima=' + climaAgora()]);
     return;
   }
-  let corpo = '';
-  req.on('data', d => { corpo += d; if (corpo.length > 8192) req.destroy(); });
+  if (req.method !== 'POST' || caminho !== '/estado') {
+    responder(res, 404, ['ok=0', 'erro=nao-encontrado']); return;
+  }
+  const partesCorpo = [];
+  let tamanho = 0;
+  let grandeDemais = false;
+  req.on('data', d => {
+    tamanho += d.length;
+    if (tamanho > MAX_CORPO) { grandeDemais = true; return; }
+    partesCorpo.push(d);
+  });
   req.on('end', () => {
-    const campo = {};
-    const eventosRecebidos = [];
-    for (const linha of corpo.split('\n')) {
-      const i = linha.indexOf('=');
-      if (i > 0) {
+    try {
+      if (grandeDemais) { responder(res, 413, ['ok=0', 'erro=grande']); return; }
+      const corpo = Buffer.concat(partesCorpo).toString('utf8');
+      const campo = {};
+      const eventosRecebidos = [];
+      const linhasCorpo = corpo.split('\n');
+      if (linhasCorpo.length > 100) { responder(res, 400, ['ok=0', 'erro=formato']); return; }
+      for (const linha of linhasCorpo) {
+        const i = linha.indexOf('=');
+        if (i <= 0 || i > 32) continue;
         const chave = linha.slice(0, i).trim();
         const valor = linha.slice(i + 1).trim();
-        if (chave === 'evento') eventosRecebidos.push(valor);
-        else campo[chave] = valor;
+        if (chave === 'evento') {
+          if (eventosRecebidos.length < MAX_EVENTOS_POR_PEDIDO && valor.length <= 64)
+            eventosRecebidos.push(valor);
+        } else if (!(chave in campo) && valor.length <= 512) {
+          campo[chave] = valor;
+        }
       }
+      // Codigo do mundo: comparacao sem vazar tempo, tentativas
+      // erradas limitadas por endereco e com pequena espera.
+      const falha = falhasCodigo.get(ip);
+      if (falha && Date.now() < falha.bloqueadoAte) {
+        responder(res, 429, ['ok=0', 'erro=limite']); return;
+      }
+      if (!codigoConfere(campo.codigo)) {
+        const agora = Date.now();
+        const f = falha && agora - falha.desde < 600000
+          ? falha : {vezes: 0, desde: agora, bloqueadoAte: 0};
+        f.vezes++;
+        if (f.vezes >= 30) f.bloqueadoAte = agora + 300000;
+        falhasCodigo.set(ip, f);
+        setTimeout(() => responder(res, 200, ['ok=0', 'erro=codigo']), 250);
+        return;
+      }
+      limpar();
+      const protocolo = inteiro(campo.protocolo) || 1;
+      let id = campo.id || '';
+      let j = jogadores.get(id);
+      let sessaoNova = '';
+      if (j && protocolo >= 2) {
+        // Cliente novo: a sessao so continua com o segredo que
+        // o servidor entregou na entrada. Sem ele, nao da para
+        // tomar a sessao de outra pessoa.
+        const recebido = crypto.createHash('sha256')
+          .update(String(campo.sessao || '')).digest();
+        if (!j.sessaoHash || !crypto.timingSafeEqual(recebido, j.sessaoHash)) {
+          responder(res, 200, ['ok=0', 'erro=sessao']); return;
+        }
+      }
+      if (!j) {
+        if (jogadores.size >= MAX_JOGADORES) {
+          responder(res, 200, ['ok=0', 'erro=lotado']); return;
+        }
+        let doMesmoIp = 0;
+        for (const o of jogadores.values()) if (o.ip === ip) doMesmoIp++;
+        if (doMesmoIp >= MAX_SESSOES_POR_IP) {
+          responder(res, 200, ['ok=0', 'erro=limite']); return;
+        }
+        if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) id = crypto.randomUUID();
+        j = {
+          id, publico: crypto.randomUUID(), ip,
+          nomeBase: 'Jogador', nome: 'Jogador',
+          x: 300, y: 300, z: 0, passo: 0, superficie: 3,
+          visto: Date.now(), ultimoEvento: 0, posicaoAceita: false,
+          ultimoEventoPos: null, sessaoHash: null,
+        };
+        jogadores.set(id, j);
+        if (protocolo >= 2) {
+          sessaoNova = crypto.randomBytes(32).toString('base64url');
+          j.sessaoHash = crypto.createHash('sha256').update(sessaoNova).digest();
+        }
+      }
+      if (!gastarFicha('sessao:' + id, 60, 30, 1)) {
+        responder(res, 429, ['ok=0', 'erro=limite']); return;
+      }
+      j.ip = ip;
+      const nomePedido = textoLimpo(campo.nome, 30);
+      if (nomePedido) j.nomeBase = nomePedido;
+      j.nome = nomeDeExibicao(j);
+      // Posicao: dentro do mapa e sem teleporte. Andar normal
+      // (segurar a 6/s, diagonal, apertar rapido, porta de 2
+      // quadrados, pulo e queda) cabe folgado no credito.
+      const x = inteiro(campo.x), y = inteiro(campo.y), z = inteiro(campo.z);
+      if (posicaoValida(x, y, z)) {
+        if (!j.posicaoAceita) {
+          j.x = x; j.y = y; j.z = z; j.posicaoAceita = true;
+        } else {
+          const custo = Math.hypot(x - j.x, y - j.y) + Math.abs(z - j.z) * 0.5;
+          if (custo === 0 || gastarFicha('mov:' + id, 36, 18, custo)) {
+            j.x = x; j.y = y; j.z = z;
+          }
+        }
+      }
+      const passo = inteiro(campo.passo);
+      if (passo !== null && passo >= 0 && passo <= j.passo + 1000) j.passo = passo;
+      const superficie = inteiro(campo.superficie);
+      if (superficie !== null && SUPERFICIES.has(superficie)) j.superficie = superficie;
+      j.visto = Date.now();
+      // Eventos de passo: um por passo de verdade, vizinho do
+      // anterior, em ritmo de quem anda; o resto e descartado.
+      for (const ev of eventosRecebidos) {
+        const p = ev.split(',');
+        if (p.length !== 5) continue;
+        const seqJogador = inteiro(p[0]);
+        const ex = inteiro(p[1]), ey = inteiro(p[2]), ez = inteiro(p[3]);
+        const esup = inteiro(p[4]);
+        if (seqJogador === null || seqJogador <= j.ultimoEvento ||
+            seqJogador > j.ultimoEvento + 1000) continue;
+        if (!posicaoValida(ex, ey, ez)) continue;
+        const ref = j.ultimoEventoPos || j;
+        if (Math.abs(ex - ref.x) > 2 || Math.abs(ey - ref.y) > 2 ||
+            Math.abs(ez - ref.z) > 6) continue;
+        j.ultimoEvento = seqJogador;
+        if (!gastarFicha('passo:' + id, 36, 18, 1)) continue;
+        j.ultimoEventoPos = {x: ex, y: ey, z: ez};
+        eventosPasso.push({seq: ++seqEvento, publico: j.publico,
+          x: ex, y: ey, z: ez,
+          superficie: SUPERFICIES.has(esup) ? esup : j.superficie,
+          quando: Date.now()});
+      }
+      while (eventosPasso.length > MAX_EVENTOS_GUARDADOS) eventosPasso.shift();
+      const conversa = textoLimpo(campo.conversa, 200);
+      if (conversa && gastarFicha('chat:' + id, 4, 0.6, 1)) {
+        conversas.push({publico: j.publico, nome: j.nome, texto: conversa, quando: Date.now()});
+        while (conversas.length > MAX_CONVERSAS_GUARDADAS) conversas.shift();
+      }
+      const desde = Math.max(0, inteiro(campo.desdeConversa) || 0);
+      const desdeEvento = Math.max(0, inteiro(campo.desdeEvento) || 0);
+      const linhas = ['ok=1', 'id=' + id,
+        'mundoSegundos=' + mundoSegundosAgora(),
+        'clima=' + climaAgora()];
+      if (sessaoNova) linhas.push('sessao=' + sessaoNova);
+      // Os outros aparecem so pelo apelido publico da sessao:
+      // o identificador interno nunca vaza para outro jogador.
+      for (const o of jogadores.values()) {
+        if (o.id === id) continue;
+        linhas.push('jogador=' + [o.publico, o.nome, o.x, o.y, o.z, o.passo, o.superficie].join('|'));
+      }
+      let eventosEnviados = 0;
+      for (const e of eventosPasso) {
+        if (e.publico !== j.publico && e.seq > desdeEvento && eventosEnviados < 200) {
+          linhas.push('eventoPasso=' + [e.seq, e.publico, e.x, e.y, e.z, e.superficie, e.quando].join('|'));
+          eventosEnviados++;
+        }
+      }
+      let conversasEnviadas = 0;
+      for (const c of conversas) {
+        if (c.publico !== j.publico && c.quando > desde && conversasEnviadas < 50) {
+          linhas.push('conversa=' + [c.quando, c.nome, c.texto].join('|'));
+          conversasEnviadas++;
+        }
+      }
+      responder(res, 200, linhas);
+    } catch (e) {
+      responder(res, 400, ['ok=0', 'erro=formato']);
     }
-    if (CODIGO && campo.codigo !== CODIGO) { responder(res, ['ok=0', 'erro=codigo']); return; }
-    limpar();
-    let id = campo.id || '';
-    if (!jogadores.has(id)) {
-      // Servidor reiniciou (plano gratuito dormindo): reaproveita
-      // o id que o cliente ja tinha, para a presenca nao trocar
-      // de identidade nem anunciar saida/entrada a toa.
-      if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) id = crypto.randomUUID();
-      jogadores.set(id, {nome: 'Jogador', x: 300, y: 300, z: 0, passo: 0, superficie: 3, visto: Date.now(), ultimoEvento: 0});
-    }
-    const j = jogadores.get(id);
-    j.nome = (campo.nome || j.nome).slice(0, 30).replace(/[|\n\r]/g, ' ');
-    j.x = Math.max(1, Math.min(500, parseInt(campo.x) || j.x));
-    j.y = Math.max(1, Math.min(500, parseInt(campo.y) || j.y));
-    j.z = Math.max(0, Math.min(100, parseInt(campo.z) || 0));
-    j.passo = parseInt(campo.passo) || 0;
-    j.superficie = parseInt(campo.superficie) || 3;
-    j.visto = Date.now();
-    for (const ev of eventosRecebidos) {
-      const partes = ev.split(',').map(v => parseInt(v) || 0);
-      const seqJogador = partes[0];
-      if (seqJogador <= (j.ultimoEvento || 0)) continue;
-      j.ultimoEvento = seqJogador;
-      eventosPasso.push({seq: ++seqEvento, id,
-        x: Math.max(1, Math.min(500, partes[1] || j.x)),
-        y: Math.max(1, Math.min(500, partes[2] || j.y)),
-        z: Math.max(0, Math.min(100, partes[3] || 0)),
-        superficie: partes[4] || 3, quando: Date.now()});
-    }
-    if (campo.conversa) {
-      conversas.push({id, nome: j.nome, texto: campo.conversa.slice(0, 200).replace(/[|\n\r]/g, ' '), quando: Date.now()});
-    }
-    const desde = parseInt(campo.desdeConversa) || 0;
-    const linhas = ['ok=1', 'id=' + id,
-      'mundoSegundos=' + mundoSegundosAgora(),
-      'clima=' + climaAgora()];
-    for (const [outroId, o] of jogadores) {
-      if (outroId === id) continue;
-      linhas.push('jogador=' + [outroId, o.nome, o.x, o.y, o.z, o.passo, o.superficie].join('|'));
-    }
-    const desdeEvento = parseInt(campo.desdeEvento) || 0;
-    for (const e of eventosPasso) {
-      if (e.id !== id && e.seq > desdeEvento)
-        linhas.push('eventoPasso=' + [e.seq, e.id, e.x, e.y, e.z, e.superficie, e.quando].join('|'));
-    }
-    for (const c of conversas) {
-      if (c.id !== id && c.quando > desde)
-        linhas.push('conversa=' + [c.quando, c.nome, c.texto].join('|'));
-    }
-    responder(res, linhas);
   });
 });
+servidor.headersTimeout = 5000;
+servidor.requestTimeout = 10000;
+servidor.keepAliveTimeout = 5000;
+servidor.maxConnections = 200;
+servidor.on('clientError', (err, socket) => { try { socket.destroy(); } catch (e) {} });
 servidor.listen(PORT, () => console.log('Belora online na porta ' + PORT));
