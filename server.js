@@ -254,26 +254,46 @@ const servidor = http.createServer((req, res) => {
       const superficie = inteiro(campo.superficie);
       if (superficie !== null && SUPERFICIES.has(superficie)) j.superficie = superficie;
       j.visto = Date.now();
-      // Eventos de passo: um por passo de verdade, vizinho do
-      // anterior, em ritmo de quem anda; o resto e descartado.
+      // Eventos posicionais: passo, esbarra, impulso do
+      // pulo, pouso, passagem pela porta e sininho, um por
+      // acontecimento de verdade, em ritmo de quem joga; o
+      // resto e descartado. Formato novo:
+      // seq,tipo,x,y,z,extra. Formato antigo de passo
+      // (seq,x,y,z,superficie) continua aceito.
       for (const ev of eventosRecebidos) {
         const p = ev.split(',');
-        if (p.length !== 5) continue;
-        const seqJogador = inteiro(p[0]);
-        const ex = inteiro(p[1]), ey = inteiro(p[2]), ez = inteiro(p[3]);
-        const esup = inteiro(p[4]);
+        let seqJogador, tipo, ex, ey, ez, extra;
+        if (p.length === 6) {
+          seqJogador = inteiro(p[0]); tipo = inteiro(p[1]);
+          ex = inteiro(p[2]); ey = inteiro(p[3]); ez = inteiro(p[4]);
+          extra = inteiro(p[5]);
+        } else if (p.length === 5) {
+          seqJogador = inteiro(p[0]); tipo = 0;
+          ex = inteiro(p[1]); ey = inteiro(p[2]); ez = inteiro(p[3]);
+          extra = inteiro(p[4]);
+        } else continue;
         if (seqJogador === null || seqJogador <= j.ultimoEvento ||
             seqJogador > j.ultimoEvento + 1000) continue;
+        if (tipo === null || tipo < 0 || tipo > 5) continue;
+        if (extra === null || extra < 0 || extra > 99) continue;
         if (!posicaoValida(ex, ey, ez)) continue;
-        const ref = j.ultimoEventoPos || j;
-        if (Math.abs(ex - ref.x) > 2 || Math.abs(ey - ref.y) > 2 ||
-            Math.abs(ez - ref.z) > 6) continue;
+        const ref = j.ultimoEventoPos;
+        // Passo/esbarra/pulo acontecem pertinho do evento
+        // anterior; pouso pode vir depois de voar andando no
+        // ar, e porta/sininho depois de atravessar. O primeiro
+        // evento da sessao nao tem referencia: a posicao do
+        // pedido ja pode estar adiante dele (lote atrasado),
+        // entao ele entra sem essa conferencia.
+        const alcance = tipo >= 3 ? 8 : 2;
+        if (ref && (Math.abs(ex - ref.x) > alcance ||
+            Math.abs(ey - ref.y) > alcance ||
+            Math.abs(ez - ref.z) > 6)) continue;
         j.ultimoEvento = seqJogador;
         if (!gastarFicha('passo:' + id, 36, 18, 1)) continue;
         j.ultimoEventoPos = {x: ex, y: ey, z: ez};
         eventosPasso.push({seq: ++seqEvento, publico: j.publico,
-          x: ex, y: ey, z: ez,
-          superficie: SUPERFICIES.has(esup) ? esup : j.superficie,
+          x: ex, y: ey, z: ez, tipo, extra,
+          superficie: SUPERFICIES.has(extra) ? extra : j.superficie,
           quando: Date.now()});
       }
       while (eventosPasso.length > MAX_EVENTOS_GUARDADOS) eventosPasso.shift();
@@ -297,7 +317,7 @@ const servidor = http.createServer((req, res) => {
       let eventosEnviados = 0;
       for (const e of eventosPasso) {
         if (e.publico !== j.publico && e.seq > desdeEvento && eventosEnviados < 200) {
-          linhas.push('eventoPasso=' + [e.seq, e.publico, e.x, e.y, e.z, e.superficie, e.quando].join('|'));
+          linhas.push('eventoPasso=' + [e.seq, e.publico, e.x, e.y, e.z, e.superficie, e.tipo || 0, e.extra || 0, e.quando].join('|'));
           eventosEnviados++;
         }
       }
