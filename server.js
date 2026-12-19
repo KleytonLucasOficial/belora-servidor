@@ -9,13 +9,25 @@ const http = require('http');
 const crypto = require('crypto');
 const PORT = process.env.PORT || 3000;
 const CODIGO = process.env.BELORA_CODIGO || '';
-const INICIO = Date.now();
+// Epoca fixa do mundo: 2026-12-19 as 0 horas no horario de
+// Brasilia (UTC-3) foi Heliórym, dia 1 de Álvorim do ano 500,
+// 0 horas no jogo. O relogio do mundo e calculado a partir
+// desta data fixa, correndo 3x o tempo real — nunca a partir
+// de quando o servidor acordou. Assim, o plano gratuito
+// dormir, reiniciar ou redeployar nunca volta o horario a
+// zero: ele continua passando mesmo com todos fora.
+const EPOCA_MUNDO_MS = Date.UTC(2026, 11, 19, 3, 0, 0);
+function mundoSegundosAgora() {
+  return Math.max(0, Math.floor((Date.now() - EPOCA_MUNDO_MS) / 1000 * 3));
+}
 const jogadores = new Map(); // id -> dados
 const conversas = []; // {id, nome, texto, quando}
 function climaAgora() {
-  // Periodos de 4 minutos reais, deterministicos: todos veem
-  // o mesmo clima, e ele muda sozinho com o tempo.
-  const periodo = Math.floor((Date.now() - INICIO) / 240000);
+  // Periodos de 4 minutos reais contados da epoca fixa do
+  // mundo, deterministicos: todos veem o mesmo clima, ele
+  // muda sozinho com o tempo e nao reinicia quando o
+  // servidor dorme e acorda.
+  const periodo = Math.floor((Date.now() - EPOCA_MUNDO_MS) / 240000);
   const h = crypto.createHash('sha256').update('belora-clima-' + periodo).digest()[0] % 100;
   if (h < 42) return 0; if (h < 58) return 1; if (h < 78) return 2;
   if (h < 91) return 3; return 4;
@@ -30,7 +42,11 @@ function responder(res, linhas) {
   res.end(linhas.join('\n') + '\n');
 }
 const servidor = http.createServer((req, res) => {
-  if (req.method === 'GET') { responder(res, ['ok=1', 'servico=Belora online']); return; }
+  if (req.method === 'GET') {
+    responder(res, ['ok=1', 'servico=Belora online',
+      'mundoSegundos=' + mundoSegundosAgora(), 'clima=' + climaAgora()]);
+    return;
+  }
   let corpo = '';
   req.on('data', d => { corpo += d; if (corpo.length > 8192) req.destroy(); });
   req.on('end', () => {
@@ -59,7 +75,7 @@ const servidor = http.createServer((req, res) => {
     }
     const desde = parseInt(campo.desdeConversa) || 0;
     const linhas = ['ok=1', 'id=' + id,
-      'mundoSegundos=' + Math.floor((Date.now() - INICIO) / 1000 * 3),
+      'mundoSegundos=' + mundoSegundosAgora(),
       'clima=' + climaAgora()];
     for (const [outroId, o] of jogadores) {
       if (outroId === id) continue;

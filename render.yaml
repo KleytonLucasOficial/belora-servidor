@@ -1,10 +1,10 @@
 services:
   - type: web
-    name: belora-online
+    name: belora-servidor
     runtime: node
     plan: free
-    buildCommand: ""
+    buildCommand: npm install
     startCommand: node server.js
     envVars:
       - key: BELORA_CODIGO
-        generateValue: true
+        sync: false
