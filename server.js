@@ -22,6 +22,14 @@ function mundoSegundosAgora() {
 }
 const jogadores = new Map(); // id -> dados
 const conversas = []; // {id, nome, texto, quando}
+// Fila de eventos de passo com horario: cada passo de cada
+// jogador vira um evento numerado, para o outro cliente tocar
+// os passos na cadencia real, sem perder nem juntar tudo.
+const eventosPasso = []; // {seq, id, x, y, z, superficie, quando}
+// Comeca no relogio atual: se o servidor reiniciar, os numeros
+// novos continuam maiores que os de antes da queda, e nenhum
+// passo se perde na reconexao.
+let seqEvento = Date.now();
 function climaAgora() {
   // Periodos de 4 minutos reais contados da epoca fixa do
   // mundo, deterministicos: todos veem o mesmo clima, ele
@@ -34,8 +42,9 @@ function climaAgora() {
 }
 function limpar() {
   const agora = Date.now();
-  for (const [id, j] of jogadores) if (agora - j.visto > 15000) jogadores.delete(id);
+  for (const [id, j] of jogadores) if (agora - j.visto > 60000) jogadores.delete(id);
   while (conversas.length && agora - conversas[0].quando > 120000) conversas.shift();
+  while (eventosPasso.length && agora - eventosPasso[0].quando > 30000) eventosPasso.shift();
 }
 function responder(res, linhas) {
   res.writeHead(200, {'Content-Type': 'text/plain; charset=utf-8'});
@@ -51,16 +60,25 @@ const servidor = http.createServer((req, res) => {
   req.on('data', d => { corpo += d; if (corpo.length > 8192) req.destroy(); });
   req.on('end', () => {
     const campo = {};
+    const eventosRecebidos = [];
     for (const linha of corpo.split('\n')) {
       const i = linha.indexOf('=');
-      if (i > 0) campo[linha.slice(0, i).trim()] = linha.slice(i + 1).trim();
+      if (i > 0) {
+        const chave = linha.slice(0, i).trim();
+        const valor = linha.slice(i + 1).trim();
+        if (chave === 'evento') eventosRecebidos.push(valor);
+        else campo[chave] = valor;
+      }
     }
     if (CODIGO && campo.codigo !== CODIGO) { responder(res, ['ok=0', 'erro=codigo']); return; }
     limpar();
     let id = campo.id || '';
     if (!jogadores.has(id)) {
-      id = crypto.randomUUID();
-      jogadores.set(id, {nome: 'Jogador', x: 300, y: 300, z: 0, passo: 0, superficie: 3, visto: Date.now()});
+      // Servidor reiniciou (plano gratuito dormindo): reaproveita
+      // o id que o cliente ja tinha, para a presenca nao trocar
+      // de identidade nem anunciar saida/entrada a toa.
+      if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) id = crypto.randomUUID();
+      jogadores.set(id, {nome: 'Jogador', x: 300, y: 300, z: 0, passo: 0, superficie: 3, visto: Date.now(), ultimoEvento: 0});
     }
     const j = jogadores.get(id);
     j.nome = (campo.nome || j.nome).slice(0, 30).replace(/[|\n\r]/g, ' ');
@@ -70,6 +88,17 @@ const servidor = http.createServer((req, res) => {
     j.passo = parseInt(campo.passo) || 0;
     j.superficie = parseInt(campo.superficie) || 3;
     j.visto = Date.now();
+    for (const ev of eventosRecebidos) {
+      const partes = ev.split(',').map(v => parseInt(v) || 0);
+      const seqJogador = partes[0];
+      if (seqJogador <= (j.ultimoEvento || 0)) continue;
+      j.ultimoEvento = seqJogador;
+      eventosPasso.push({seq: ++seqEvento, id,
+        x: Math.max(1, Math.min(500, partes[1] || j.x)),
+        y: Math.max(1, Math.min(500, partes[2] || j.y)),
+        z: Math.max(0, Math.min(100, partes[3] || 0)),
+        superficie: partes[4] || 3, quando: Date.now()});
+    }
     if (campo.conversa) {
       conversas.push({id, nome: j.nome, texto: campo.conversa.slice(0, 200).replace(/[|\n\r]/g, ' '), quando: Date.now()});
     }
@@ -80,6 +109,11 @@ const servidor = http.createServer((req, res) => {
     for (const [outroId, o] of jogadores) {
       if (outroId === id) continue;
       linhas.push('jogador=' + [outroId, o.nome, o.x, o.y, o.z, o.passo, o.superficie].join('|'));
+    }
+    const desdeEvento = parseInt(campo.desdeEvento) || 0;
+    for (const e of eventosPasso) {
+      if (e.id !== id && e.seq > desdeEvento)
+        linhas.push('eventoPasso=' + [e.seq, e.id, e.x, e.y, e.z, e.superficie, e.quando].join('|'));
     }
     for (const c of conversas) {
       if (c.id !== id && c.quando > desde)
