@@ -276,7 +276,7 @@ const servidor = http.createServer((req, res) => {
         } else continue;
         if (seqJogador === null || seqJogador <= j.ultimoEvento ||
             seqJogador > j.ultimoEvento + 1000) continue;
-        if (tipo === null || tipo < 0 || tipo > 5) continue;
+        if (tipo === null || tipo < 0 || tipo > 6) continue;
         if (extra === null || extra < 0 || extra > 99) continue;
         if (!posicaoValida(ex, ey, ez)) continue;
         const ref = j.ultimoEventoPos;
