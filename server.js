@@ -36,7 +36,15 @@ function climaAgora() {
 
 // --- Limites (jogo normal: consulta a cada 100 ms, correr a
 // 6 passos/s; os tetos ficam bem acima disso) ---
-const MAX_CORPO = 8192;
+// Canais com ate 5000 caracteres (pedido de Kleyton em
+// 2026-12-20): o corpo precisa caber tres mensagens
+// maximas em UTF-8 no mesmo pedido, e a resposta manda
+// no maximo ~10000 caracteres por canal de cada vez (pelo
+// menos uma mensagem inteira), para nao floodar quem
+// recebe; o resto vai na consulta seguinte, sem se perder.
+const MAX_MENSAGEM = 5000;
+const MAX_CORPO = 65536;
+const MAX_CARACTERES_RESPOSTA_CANAL = 10000;
 const MAX_JOGADORES = 100;
 const MAX_SESSOES_POR_IP = 8;
 const MAX_EVENTOS_POR_PEDIDO = 40;
@@ -69,6 +77,15 @@ function gastarFicha(chave, capacidade, porSegundo, custo) {
   if (b.fichas < custo) return false;
   b.fichas -= custo;
   return true;
+}
+function gastarMensagem(canal, id, texto) {
+  // Ritmo de sempre (rajada de 4, depois 1 a cada ~1,7 s)
+  // mais um balde de tamanho: rajada de 10000 caracteres,
+  // recarregando 1000 por segundo. Mensagem longa de
+  // verdade passa; flood de texto gigante, nao.
+  return gastarFicha(canal + ':' + id, 4, 0.6, 1)
+    && gastarFicha(canal + '-tamanho:' + id, 10000, 1000,
+      [...texto].length);
 }
 function limpar() {
   const agora = Date.now();
@@ -107,12 +124,15 @@ function codigoConfere(recebido) {
   return crypto.timingSafeEqual(a, b);
 }
 function textoLimpo(valor, maximo) {
-  return String(valor || '')
+  const limpo = String(valor || '')
     .replace(/[\u0000-\u001f\u007f|]/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maximo)
     .trim();
+  // Corta por caracteres inteiros, nunca no meio de uma
+  // letra acentuada: 5000 caracteres sao 5000 letras.
+  const letras = [...limpo];
+  return (letras.length > maximo
+    ? letras.slice(0, maximo).join('') : limpo).trim();
 }
 function inteiro(valor) {
   if (!/^-?\d{1,16}$/.test(String(valor || ''))) return null;
@@ -184,8 +204,13 @@ const servidor = http.createServer((req, res) => {
         if (chave === 'evento') {
           if (eventosRecebidos.length < MAX_EVENTOS_POR_PEDIDO && valor.length <= 64)
             eventosRecebidos.push(valor);
-        } else if (!(chave in campo) && valor.length <= 512) {
-          campo[chave] = valor;
+        } else if (!(chave in campo)) {
+          // Mensagem de canal pode ter 5000 caracteres
+          // (ate 20000 unidades UTF-16 com caracteres
+          // raros); os demais campos continuam curtinhos.
+          const teto = (chave === 'conversa' || chave === 'falar'
+            || chave === 'gritar') ? MAX_MENSAGEM * 4 : 512;
+          if (valor.length <= teto) campo[chave] = valor;
         }
       }
       // Codigo do mundo: comparacao sem vazar tempo, tentativas
@@ -325,24 +350,24 @@ const servidor = http.createServer((req, res) => {
           quando: Date.now()});
       }
       while (eventosPasso.length > MAX_EVENTOS_GUARDADOS) eventosPasso.shift();
-      const conversa = textoLimpo(campo.conversa, 200);
-      if (conversa && gastarFicha('chat:' + id, 4, 0.6, 1)) {
+      const conversa = textoLimpo(campo.conversa, MAX_MENSAGEM);
+      if (conversa && gastarMensagem('chat', id, conversa)) {
         conversas.push({publico: j.publico, nome: j.nome, texto: conversa, quando: Date.now()});
         while (conversas.length > MAX_CONVERSAS_GUARDADAS) conversas.shift();
       }
       // Canal Falar: mesma protecao/limite do chat. A posicao
       // guardada e a posicao aceita do jogador no servidor,
       // nunca uma coordenada solta mandada no campo.
-      const fala = textoLimpo(campo.falar, 200);
-      if (fala && gastarFicha('falar:' + id, 4, 0.6, 1)) {
+      const fala = textoLimpo(campo.falar, MAX_MENSAGEM);
+      if (fala && gastarMensagem('falar', id, fala)) {
         falas.push({publico: j.publico, nome: j.nome, x: j.x, y: j.y, z: j.z,
           texto: fala, quando: Date.now()});
         while (falas.length > MAX_CONVERSAS_GUARDADAS) falas.shift();
       }
       // Canal Gritar: mesma protecao/limite do chat, todos
       // ouvem independente da distancia.
-      const grito = textoLimpo(campo.gritar, 200);
-      if (grito && gastarFicha('gritar:' + id, 4, 0.6, 1)) {
+      const grito = textoLimpo(campo.gritar, MAX_MENSAGEM);
+      if (grito && gastarMensagem('gritar', id, grito)) {
         gritos.push({publico: j.publico, nome: j.nome,
           mapa: j.mapa, texto: grito, quando: Date.now()});
         while (gritos.length > MAX_CONVERSAS_GUARDADAS) gritos.shift();
@@ -388,28 +413,40 @@ const servidor = http.createServer((req, res) => {
         }
       }
       let conversasEnviadas = 0;
+      let caracteresConversa = 0;
       for (const c of conversas) {
-        if (c.publico !== j.publico && c.quando > desde && conversasEnviadas < 50) {
-          linhas.push('conversa=' + [c.quando, c.nome, c.texto].join('|'));
-          conversasEnviadas++;
-        }
+        if (c.publico === j.publico || c.quando <= desde
+            || conversasEnviadas >= 50) continue;
+        if (conversasEnviadas > 0 && caracteresConversa
+            + c.texto.length > MAX_CARACTERES_RESPOSTA_CANAL) break;
+        linhas.push('conversa=' + [c.quando, c.nome, c.texto].join('|'));
+        conversasEnviadas++;
+        caracteresConversa += c.texto.length;
       }
       let falasEnviadas = 0;
+      let caracteresFala = 0;
       for (const f of falas) {
         if (f.publico === j.publico || f.quando <= desdeFalar || falasEnviadas >= 50) continue;
+        if (falasEnviadas > 0 && caracteresFala
+            + f.texto.length > MAX_CARACTERES_RESPOSTA_CANAL) break;
         // So a menos de 20 passos ouve o canal Falar; o
         // cliente confere de novo e posiciona o som em 3D.
         const distancia = Math.hypot(f.x - j.x, f.y - j.y, f.z - j.z);
         if (distancia >= 20) continue;
         linhas.push('fala=' + [f.quando, f.nome, f.x, f.y, f.z, f.texto].join('|'));
         falasEnviadas++;
+        caracteresFala += f.texto.length;
       }
       let gritosEnviados = 0;
+      let caracteresGrito = 0;
       for (const g of gritos) {
         if (g.publico === j.publico || g.quando <= desdeGritar || gritosEnviados >= 50) continue;
         if ((g.mapa || 'cidade') !== j.mapa) continue;
+        if (gritosEnviados > 0 && caracteresGrito
+            + g.texto.length > MAX_CARACTERES_RESPOSTA_CANAL) break;
         linhas.push('grito=' + [g.quando, g.nome, g.texto].join('|'));
         gritosEnviados++;
+        caracteresGrito += g.texto.length;
       }
       responder(res, 200, linhas);
     } catch (e) {
