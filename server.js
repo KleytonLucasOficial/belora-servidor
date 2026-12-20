@@ -589,10 +589,11 @@ const servidor = http.createServer((req, res) => {
         if (f.publico === j.publico || f.quando <= desdeFalar || falasEnviadas >= 50) continue;
         if (falasEnviadas > 0 && caracteresFala
             + f.texto.length > MAX_CARACTERES_RESPOSTA_CANAL) break;
-        // So a menos de 20 passos ouve o canal Falar; o
+        // Ate 20 passos, inclusive, ouve o canal Falar;
+        // mais de 20 nao recebe som nem mensagem. O
         // cliente confere de novo e posiciona o som em 3D.
         const distancia = Math.hypot(f.x - j.x, f.y - j.y, f.z - j.z);
-        if (distancia >= 20) continue;
+        if (distancia > 20) continue;
         linhas.push('fala=' + [f.quando, f.nome, f.x, f.y, f.z, f.texto].join('|'));
         falasEnviadas++;
         caracteresFala += f.texto.length;
