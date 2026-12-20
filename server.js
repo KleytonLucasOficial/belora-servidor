@@ -34,7 +34,7 @@ function climaAgora() {
   if (h < 91) return 3; return 4;
 }
 
-// --- Limites (jogo normal: consulta a cada 120 ms, correr a
+// --- Limites (jogo normal: consulta a cada 100 ms, correr a
 // 6 passos/s; os tetos ficam bem acima disso) ---
 const MAX_CORPO = 8192;
 const MAX_JOGADORES = 100;
@@ -72,12 +72,14 @@ function limpar() {
 }
 function responder(res, status, linhas) {
   if (res.writableEnded) return;
+  const corpo = linhas.join('\n') + '\n';
   res.writeHead(status, {
     'Content-Type': 'text/plain; charset=utf-8',
+    'Content-Length': Buffer.byteLength(corpo),
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
   });
-  res.end(linhas.join('\n') + '\n');
+  res.end(corpo);
 }
 function ipDoPedido(req) {
   // Atrás do Render, o primeiro endereco do X-Forwarded-For e
@@ -334,9 +336,12 @@ const servidor = http.createServer((req, res) => {
     }
   });
 });
-servidor.headersTimeout = 5000;
+// Conexao reaproveitada por mais tempo: o cliente consulta
+// a cada 100 ms e nao precisa refazer a ligacao segura a
+// cada consulta (2026-12-19, conexao lenta no gratuito).
+servidor.headersTimeout = 70000;
 servidor.requestTimeout = 10000;
-servidor.keepAliveTimeout = 5000;
+servidor.keepAliveTimeout = 65000;
 servidor.maxConnections = 200;
 servidor.on('clientError', (err, socket) => { try { socket.destroy(); } catch (e) {} });
 servidor.listen(PORT, () => console.log('Belora online na porta ' + PORT));
