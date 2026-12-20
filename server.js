@@ -42,15 +42,23 @@ function mundoSegundosAgora() {
 // matraca posicionais acompanhando ele. Servidor dormindo
 // nao simula o tempo parado: ao acordar ele retoma de
 // onde estava. Nao briga e ainda nao vende nada.
+const jogadores = new Map(); // id interno (segredo da sessao) -> dados
 const NPC_PASSO_MS = 1000; // 1 passo por segundo
 const NPC_MATRACA_INTERVALO_MS = 15000;
 const NPC_PRACA = {xMin: 261, xMax: 340, yMin: 261, yMax: 340};
 const NPC_FONTE = {xMin: 288, xMax: 313, yMin: 288, yMax: 313};
 function npcCelulaLivre(x, y) {
-  return x >= NPC_PRACA.xMin && x <= NPC_PRACA.xMax
-    && y >= NPC_PRACA.yMin && y <= NPC_PRACA.yMax
-    && !(x >= NPC_FONTE.xMin && x <= NPC_FONTE.xMax
-      && y >= NPC_FONTE.yMin && y <= NPC_FONTE.yMax);
+  // O vendedor e solido no espaco dele (pedido de Kleyton,
+  // 2026-12-20) e nunca anda para o espaco de um jogador:
+  // sem atravessar, sem bugar junto, sincronizado para os
+  // dois esbarrarem nele no mesmo lugar.
+  if (x < NPC_PRACA.xMin || x > NPC_PRACA.xMax
+    || y < NPC_PRACA.yMin || y > NPC_PRACA.yMax) return false;
+  if (x >= NPC_FONTE.xMin && x <= NPC_FONTE.xMax
+    && y >= NPC_FONTE.yMin && y <= NPC_FONTE.yMax) return false;
+  for (const j of jogadores.values())
+    if (j.posicaoAceita && j.x === x && j.y === y) return false;
+  return true;
 }
 function npcInteiroEntre(min, max) {
   return min + Math.floor(Math.random() * (max - min + 1));
@@ -100,8 +108,14 @@ function npcUmPasso(npc) {
   // Desviando da fonte: anda de lado ao longo da parede
   // dela ate passar do canto, depois retoma o rumo.
   if (npc.desvioEixo) {
-    if (npc.desvioEixo === 1) npc.x += npc.desvioSinal;
-    else npc.y += npc.desvioSinal;
+    const desvioX = npc.desvioEixo === 1 ? npc.x + npc.desvioSinal : npc.x;
+    const desvioY = npc.desvioEixo === 2 ? npc.y + npc.desvioSinal : npc.y;
+    if (!npcCelulaLivre(desvioX, desvioY)) {
+      // Jogador no caminho do desvio: espera/sorteia outro
+      // destino em vez de entrar no espaco dele.
+      npc.desvioEixo = 0; npcNovoDestino(npc); return;
+    }
+    npc.x = desvioX; npc.y = desvioY;
     npc.passo++;
     const coord = npc.desvioEixo === 1 ? npc.x : npc.y;
     if (coord === npc.desvioAte) npc.desvioEixo = 0;
@@ -185,7 +199,6 @@ const MAX_CONVERSAS_GUARDADAS = 200;
 const MAX_EVENTOS_GUARDADOS = 2000;
 const SUPERFICIES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
 
-const jogadores = new Map(); // id interno (segredo da sessao) -> dados
 // Presenca estavel por pessoa (2026-12-20, flood do Online):
 // sessao antiga e sessao nova da mesma pessoa conviviam ate
 // 60 s e as duas iam na lista, fazendo o outro anunciar a
