@@ -27,6 +27,139 @@ const EPOCA_MUNDO_MS = Date.UTC(2026, 11, 19, 3, 0, 0);
 function mundoSegundosAgora() {
   return Math.max(0, Math.floor((Date.now() - EPOCA_MUNDO_MS) / 1000 * 3));
 }
+// NPC pacifico, vendedor de algodao doce (pedido de
+// Kleyton em 2026-12-20): anda aleatorio pela zona da
+// praca toda (x/y 261/340), sem direcao fixa: sorteia um
+// destino de cada vez - as vezes qualquer parte da praca,
+// as vezes perto da borda, as vezes em volta da fonte - e
+// caminha ate la a 2 passos por segundo, sem atravessar
+// paredes nem colunas e sem entrar na fonte (paredes
+// externas x/y 288/313). A matraca dele bate de 15 em 15
+// segundos pelo relogio da epoca fixa do mundo. O
+// servidor guarda o estado dele e manda posicao e
+// relogio (npc/npcMs) em toda resposta: os dois clientes
+// veem o mesmo vendedor no mesmo lugar, com passos e
+// matraca posicionais acompanhando ele. Servidor dormindo
+// nao simula o tempo parado: ao acordar ele retoma de
+// onde estava. Nao briga e ainda nao vende nada.
+const NPC_PASSO_MS = 500; // 2 passos por segundo
+const NPC_MATRACA_INTERVALO_MS = 15000;
+const NPC_PRACA = {xMin: 261, xMax: 340, yMin: 261, yMax: 340};
+const NPC_FONTE = {xMin: 288, xMax: 313, yMin: 288, yMax: 313};
+function npcCelulaLivre(x, y) {
+  return x >= NPC_PRACA.xMin && x <= NPC_PRACA.xMax
+    && y >= NPC_PRACA.yMin && y <= NPC_PRACA.yMax
+    && !(x >= NPC_FONTE.xMin && x <= NPC_FONTE.xMax
+      && y >= NPC_FONTE.yMin && y <= NPC_FONTE.yMax);
+}
+function npcInteiroEntre(min, max) {
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
+function npcNovoDestino(npc) {
+  // Destino sorteado: praca toda, borda ou volta da
+  // fonte, para ele aparecer em toda parte sem rumo fixo.
+  for (let tentativa = 0; tentativa < 40; tentativa++) {
+    const sorteio = Math.random();
+    let x, y;
+    if (sorteio < 0.30) {
+      // Perto da borda da praca.
+      const lado = npcInteiroEntre(0, 3);
+      const margem = npcInteiroEntre(0, 3);
+      if (lado === 0) { x = NPC_PRACA.xMin + margem; y = npcInteiroEntre(NPC_PRACA.yMin, NPC_PRACA.yMax); }
+      else if (lado === 1) { x = NPC_PRACA.xMax - margem; y = npcInteiroEntre(NPC_PRACA.yMin, NPC_PRACA.yMax); }
+      else if (lado === 2) { y = NPC_PRACA.yMin + margem; x = npcInteiroEntre(NPC_PRACA.xMin, NPC_PRACA.xMax); }
+      else { y = NPC_PRACA.yMax - margem; x = npcInteiroEntre(NPC_PRACA.xMin, NPC_PRACA.xMax); }
+    } else if (sorteio < 0.60) {
+      // Em volta da fonte, a poucos passos dela.
+      const lado = npcInteiroEntre(0, 3);
+      const afastamento = npcInteiroEntre(1, 6);
+      if (lado === 0) { x = NPC_FONTE.xMin - afastamento; y = npcInteiroEntre(NPC_FONTE.yMin - 4, NPC_FONTE.yMax + 4); }
+      else if (lado === 1) { x = NPC_FONTE.xMax + afastamento; y = npcInteiroEntre(NPC_FONTE.yMin - 4, NPC_FONTE.yMax + 4); }
+      else if (lado === 2) { y = NPC_FONTE.yMin - afastamento; x = npcInteiroEntre(NPC_FONTE.xMin - 4, NPC_FONTE.xMax + 4); }
+      else { y = NPC_FONTE.yMax + afastamento; x = npcInteiroEntre(NPC_FONTE.xMin - 4, NPC_FONTE.xMax + 4); }
+    } else {
+      x = npcInteiroEntre(NPC_PRACA.xMin, NPC_PRACA.xMax);
+      y = npcInteiroEntre(NPC_PRACA.yMin, NPC_PRACA.yMax);
+    }
+    if (npcCelulaLivre(x, y)
+        && Math.abs(x - npc.x) + Math.abs(y - npc.y) >= 8) {
+      npc.tx = x; npc.ty = y; return;
+    }
+  }
+  npc.tx = npc.x; npc.ty = npc.y;
+}
+function npcUmPasso(npc) {
+  if (npc.x === npc.tx && npc.y === npc.ty) {
+    npcNovoDestino(npc); npc.passosDestino = 0;
+  }
+  if (++npc.passosDestino > 400) {
+    // Seguranca: destino demorando demais, sorteia outro.
+    npcNovoDestino(npc); npc.passosDestino = 0;
+    npc.desvioEixo = 0;
+  }
+  // Desviando da fonte: anda de lado ao longo da parede
+  // dela ate passar do canto, depois retoma o rumo.
+  if (npc.desvioEixo) {
+    if (npc.desvioEixo === 1) npc.x += npc.desvioSinal;
+    else npc.y += npc.desvioSinal;
+    npc.passo++;
+    const coord = npc.desvioEixo === 1 ? npc.x : npc.y;
+    if (coord === npc.desvioAte) npc.desvioEixo = 0;
+    return;
+  }
+  const dx = npc.tx - npc.x, dy = npc.ty - npc.y;
+  // Anda para o destino sem direcao fixa: o eixo que falta
+  // mais costuma ir primeiro, mas as vezes o outro, para o
+  // caminho nao ser sempre o mesmo desenho.
+  let ordem;
+  if (dx !== 0 && dy !== 0)
+    ordem = (Math.abs(dx) >= Math.abs(dy)) === (Math.random() < 0.75)
+      ? [[Math.sign(dx), 0], [0, Math.sign(dy)]]
+      : [[0, Math.sign(dy)], [Math.sign(dx), 0]];
+  else if (dx !== 0) ordem = [[Math.sign(dx), 0]];
+  else ordem = [[0, Math.sign(dy)]];
+  for (const [mx, my] of ordem) {
+    if (npcCelulaLivre(npc.x + mx, npc.y + my)) {
+      npc.x += mx; npc.y += my; npc.passo++;
+      return;
+    }
+  }
+  // Rumo barrado pela fonte: contorna pelo canto mais
+  // perto, andando de lado ate sair da faixa dela.
+  const [mx, my] = ordem[0];
+  if (my !== 0) {
+    npc.desvioEixo = 1;
+    npc.desvioSinal = npc.x - 287 <= 314 - npc.x ? -1 : 1;
+    npc.desvioAte = npc.desvioSinal < 0 ? 287 : 314;
+  } else {
+    npc.desvioEixo = 2;
+    npc.desvioSinal = npc.y - 287 <= 314 - npc.y ? -1 : 1;
+    npc.desvioAte = npc.desvioSinal < 0 ? 287 : 314;
+  }
+  npcUmPasso(npc);
+}
+const npcEstado = {x: 275, y: 275, tx: 275, ty: 275,
+  passo: 0, ultimoPassoEm: 0, passosDestino: 0,
+  desvioEixo: 0, desvioSinal: 0, desvioAte: 0};
+npcNovoDestino(npcEstado);
+function npcAgora(agoraMs) {
+  const agora = agoraMs === undefined ? Date.now() : agoraMs;
+  if (!npcEstado.ultimoPassoEm
+      || agora - npcEstado.ultimoPassoEm > 10000) {
+    // Servidor acordando: retoma de onde estava, sem
+    // simular horas de passeio de uma vez.
+    npcEstado.ultimoPassoEm = agora;
+  }
+  while (agora - npcEstado.ultimoPassoEm >= NPC_PASSO_MS) {
+    npcEstado.ultimoPassoEm += NPC_PASSO_MS;
+    npcUmPasso(npcEstado);
+  }
+  const ms = Math.max(0, agora - EPOCA_MUNDO_MS);
+  return {ms, x: npcEstado.x, y: npcEstado.y, z: 0,
+    superficie: 4, passo: npcEstado.passo,
+    matracaCiclo: Math.floor(ms / NPC_MATRACA_INTERVALO_MS),
+    matracaMs: ms % NPC_MATRACA_INTERVALO_MS};
+}
 function climaAgora() {
   const periodo = Math.floor((Date.now() - EPOCA_MUNDO_MS) / 240000);
   const h = crypto.createHash('sha256').update('belora-clima-' + periodo).digest()[0] % 100;
@@ -173,8 +306,12 @@ const servidor = http.createServer((req, res) => {
     responder(res, 429, ['ok=0', 'erro=limite']); return;
   }
   if (req.method === 'GET' && caminho === '/') {
+    const npc = npcAgora();
     responder(res, 200, ['ok=1', 'servico=Belora online',
-      'mundoSegundos=' + mundoSegundosAgora(), 'clima=' + climaAgora()]);
+      'mundoSegundos=' + mundoSegundosAgora(), 'clima=' + climaAgora(),
+      'npcMs=' + npc.ms,
+      'npc=' + [npc.x, npc.y, npc.z, npc.superficie, npc.passo,
+        npc.matracaCiclo, npc.matracaMs].join('|')]);
     return;
   }
   if (req.method !== 'POST' || caminho !== '/estado') {
@@ -392,9 +529,16 @@ const servidor = http.createServer((req, res) => {
       const desdeEvento = Math.max(0, inteiro(campo.desdeEvento) || 0);
       const desdeFalar = Math.max(0, inteiro(campo.desdeFalar) || 0);
       const desdeGritar = Math.max(0, inteiro(campo.desdeGritar) || 0);
+      const npc = npcAgora();
       const linhas = ['ok=1', 'id=' + id,
         'mundoSegundos=' + mundoSegundosAgora(),
-        'clima=' + climaAgora()];
+        'clima=' + climaAgora(),
+        // Relogio e posicao do NPC vendedor de algodao
+        // doce: os dois clientes sincronizam por aqui e
+        // veem o mesmo vendedor andando pela praca.
+        'npcMs=' + npc.ms,
+        'npc=' + [npc.x, npc.y, npc.z, npc.superficie, npc.passo,
+          npc.matracaCiclo, npc.matracaMs].join('|')];
       if (sessaoNova) linhas.push('sessao=' + sessaoNova);
       // Os outros aparecem so pelo apelido publico da
       // presenca: o identificador interno nunca vaza para
@@ -478,4 +622,7 @@ servidor.requestTimeout = 10000;
 servidor.keepAliveTimeout = 65000;
 servidor.maxConnections = 200;
 servidor.on('clientError', (err, socket) => { try { socket.destroy(); } catch (e) {} });
-servidor.listen(PORT, () => console.log('Belora online na porta ' + PORT));
+if (require.main === module)
+  servidor.listen(PORT, () => console.log('Belora online na porta ' + PORT));
+module.exports = {npcAgora, npcUmPasso, npcNovoDestino,
+  npcCelulaLivre, npcEstado, NPC_PASSO_MS};
