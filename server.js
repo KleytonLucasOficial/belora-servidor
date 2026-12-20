@@ -47,6 +47,7 @@ const SUPERFICIES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 const jogadores = new Map(); // id interno (segredo da sessao) -> dados
 const conversas = [];
 const falas = [];
+const gritos = [];
 const eventosPasso = [];
 let seqEvento = Date.now();
 const baldes = new Map(); // chave -> {fichas, quando} limite por ritmo
@@ -67,6 +68,7 @@ function limpar() {
   for (const [id, j] of jogadores) if (agora - j.visto > 60000) jogadores.delete(id);
   while (conversas.length && agora - conversas[0].quando > 120000) conversas.shift();
   while (falas.length && agora - falas[0].quando > 120000) falas.shift();
+  while (gritos.length && agora - gritos[0].quando > 120000) gritos.shift();
   while (eventosPasso.length && agora - eventosPasso[0].quando > 30000) eventosPasso.shift();
   if (baldes.size > 5000) for (const [k, b] of baldes) if (agora - b.quando > 600000) baldes.delete(k);
   for (const [ip, f] of falhasCodigo)
@@ -224,7 +226,7 @@ const servidor = http.createServer((req, res) => {
           nomeBase: 'Jogador', nome: 'Jogador',
           x: 300, y: 300, z: 0, passo: 0, superficie: 3,
           visto: Date.now(), ultimoEvento: 0, posicaoAceita: false,
-          ultimoEventoPos: null, sessaoHash: null,
+          ultimoEventoPos: null, sessaoHash: null, mapa: 'cidade',
         };
         jogadores.set(id, j);
         if (protocolo >= 2) {
@@ -236,6 +238,11 @@ const servidor = http.createServer((req, res) => {
         responder(res, 429, ['ok=0', 'erro=limite']); return;
       }
       j.ip = ip;
+      // Mapa atual (canal Gritar): por enquanto cidade e
+      // dentro da lanchonete sao o mesmo mapa. Cliente antigo
+      // sem o campo fica em 'cidade'. Mapas futuros separam.
+      const mapaPedido = String(campo.mapa || '').toLowerCase();
+      if (/^[a-z0-9-]{1,30}$/.test(mapaPedido)) j.mapa = mapaPedido;
       const nomePedido = textoLimpo(campo.nome, 30);
       if (nomePedido) j.nomeBase = nomePedido;
       j.nome = nomeDeExibicao(j);
@@ -315,9 +322,18 @@ const servidor = http.createServer((req, res) => {
           texto: fala, quando: Date.now()});
         while (falas.length > MAX_CONVERSAS_GUARDADAS) falas.shift();
       }
+      // Canal Gritar: mesma protecao/limite do chat, todos
+      // ouvem independente da distancia.
+      const grito = textoLimpo(campo.gritar, 200);
+      if (grito && gastarFicha('gritar:' + id, 4, 0.6, 1)) {
+        gritos.push({publico: j.publico, nome: j.nome,
+          mapa: j.mapa, texto: grito, quando: Date.now()});
+        while (gritos.length > MAX_CONVERSAS_GUARDADAS) gritos.shift();
+      }
       const desde = Math.max(0, inteiro(campo.desdeConversa) || 0);
       const desdeEvento = Math.max(0, inteiro(campo.desdeEvento) || 0);
       const desdeFalar = Math.max(0, inteiro(campo.desdeFalar) || 0);
+      const desdeGritar = Math.max(0, inteiro(campo.desdeGritar) || 0);
       const linhas = ['ok=1', 'id=' + id,
         'mundoSegundos=' + mundoSegundosAgora(),
         'clima=' + climaAgora()];
@@ -351,6 +367,13 @@ const servidor = http.createServer((req, res) => {
         if (distancia >= 20) continue;
         linhas.push('fala=' + [f.quando, f.nome, f.x, f.y, f.z, f.texto].join('|'));
         falasEnviadas++;
+      }
+      let gritosEnviados = 0;
+      for (const g of gritos) {
+        if (g.publico === j.publico || g.quando <= desdeGritar || gritosEnviados >= 50) continue;
+        if ((g.mapa || 'cidade') !== j.mapa) continue;
+        linhas.push('grito=' + [g.quando, g.nome, g.texto].join('|'));
+        gritosEnviados++;
       }
       responder(res, 200, linhas);
     } catch (e) {
