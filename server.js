@@ -45,6 +45,13 @@ const MAX_EVENTOS_GUARDADOS = 2000;
 const SUPERFICIES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 
 const jogadores = new Map(); // id interno (segredo da sessao) -> dados
+// Presenca estavel por pessoa (2026-12-20, flood do Online):
+// sessao antiga e sessao nova da mesma pessoa conviviam ate
+// 60 s e as duas iam na lista, fazendo o outro anunciar a
+// entrada sem parar. A presenca tem apelido proprio, estavel
+// entre reconexoes, e a lista manda uma linha por pessoa,
+// com os dados da sessao vista mais recentemente.
+const presencas = new Map(); // nome normalizado -> {publico, visto}
 const conversas = [];
 const falas = [];
 const gritos = [];
@@ -66,6 +73,7 @@ function gastarFicha(chave, capacidade, porSegundo, custo) {
 function limpar() {
   const agora = Date.now();
   for (const [id, j] of jogadores) if (agora - j.visto > 60000) jogadores.delete(id);
+  for (const [nome, p] of presencas) if (agora - p.visto > 60000) presencas.delete(nome);
   while (conversas.length && agora - conversas[0].quando > 120000) conversas.shift();
   while (falas.length && agora - falas[0].quando > 120000) falas.shift();
   while (gritos.length && agora - gritos[0].quando > 120000) gritos.shift();
@@ -246,6 +254,15 @@ const servidor = http.createServer((req, res) => {
       const nomePedido = textoLimpo(campo.nome, 30);
       if (nomePedido) j.nomeBase = nomePedido;
       j.nome = nomeDeExibicao(j);
+      // Presenca estavel desta pessoa entre reconexoes.
+      const chavePresenca = nomeNormalizado(j.nomeBase);
+      let presenca = presencas.get(chavePresenca);
+      if (!presenca) {
+        presenca = {publico: crypto.randomUUID(), visto: Date.now()};
+        presencas.set(chavePresenca, presenca);
+      }
+      presenca.visto = Date.now();
+      j.presencaPublico = presenca.publico;
       // Posicao: dentro do mapa e sem teleporte. Andar normal
       // (segurar a 6/s, diagonal, apertar rapido, porta de 2
       // quadrados, pulo e queda) cabe folgado no credito.
@@ -338,11 +355,30 @@ const servidor = http.createServer((req, res) => {
         'mundoSegundos=' + mundoSegundosAgora(),
         'clima=' + climaAgora()];
       if (sessaoNova) linhas.push('sessao=' + sessaoNova);
-      // Os outros aparecem so pelo apelido publico da sessao:
-      // o identificador interno nunca vaza para outro jogador.
+      // Os outros aparecem so pelo apelido publico da
+      // presenca: o identificador interno nunca vaza para
+      // outro jogador. Uma linha por pessoa, com os dados
+      // da sessao vista mais recentemente, e so quem foi
+      // visto nos ultimos 15 segundos: sessao antiga de
+      // quem reconectou nao duplica a pessoa na lista, e
+      // quem saiu some da lista sem esperar os 60 segundos
+      // da limpeza. Reconectar mantem o mesmo apelido de
+      // presenca, entao o outro nao anuncia a entrada de
+      // novo.
+      const maisRecentePorPessoa = new Map();
       for (const o of jogadores.values()) {
+        if (Date.now() - o.visto > 15000) continue;
+        const chave = nomeNormalizado(o.nomeBase);
+        const atual = maisRecentePorPessoa.get(chave);
+        if (!atual || o.visto > atual.visto)
+          maisRecentePorPessoa.set(chave, o);
+      }
+      for (const o of maisRecentePorPessoa.values()) {
         if (o.id === id) continue;
-        linhas.push('jogador=' + [o.publico, o.nome, o.x, o.y, o.z, o.passo, o.superficie].join('|'));
+        if (nomeNormalizado(o.nomeBase) ===
+            nomeNormalizado(j.nomeBase)) continue;
+        linhas.push('jogador=' + [o.presencaPublico || o.publico,
+          o.nomeBase, o.x, o.y, o.z, o.passo, o.superficie].join('|'));
       }
       let eventosEnviados = 0;
       for (const e of eventosPasso) {
