@@ -32,7 +32,7 @@ function mundoSegundosAgora() {
 // praca toda (x/y 261/340), sem direcao fixa: sorteia um
 // destino de cada vez - as vezes qualquer parte da praca,
 // as vezes perto da borda, as vezes em volta da fonte - e
-// caminha ate la a 2 passos por segundo, sem atravessar
+// caminha ate la a 1 passo por segundo, sem atravessar
 // paredes nem colunas e sem entrar na fonte (paredes
 // externas x/y 288/313). A matraca dele bate de 15 em 15
 // segundos pelo relogio da epoca fixa do mundo. O
@@ -42,7 +42,7 @@ function mundoSegundosAgora() {
 // matraca posicionais acompanhando ele. Servidor dormindo
 // nao simula o tempo parado: ao acordar ele retoma de
 // onde estava. Nao briga e ainda nao vende nada.
-const NPC_PASSO_MS = 500; // 2 passos por segundo
+const NPC_PASSO_MS = 1000; // 1 passo por segundo
 const NPC_MATRACA_INTERVALO_MS = 15000;
 const NPC_PRACA = {xMin: 261, xMax: 340, yMin: 261, yMax: 340};
 const NPC_FONTE = {xMin: 288, xMax: 313, yMin: 288, yMax: 313};
