@@ -50,7 +50,7 @@ const MAX_SESSOES_POR_IP = 8;
 const MAX_EVENTOS_POR_PEDIDO = 40;
 const MAX_CONVERSAS_GUARDADAS = 200;
 const MAX_EVENTOS_GUARDADOS = 2000;
-const SUPERFICIES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+const SUPERFICIES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
 
 const jogadores = new Map(); // id interno (segredo da sessao) -> dados
 // Presenca estavel por pessoa (2026-12-20, flood do Online):
