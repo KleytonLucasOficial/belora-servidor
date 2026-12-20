@@ -260,6 +260,7 @@ const servidor = http.createServer((req, res) => {
           x: 300, y: 300, z: 0, passo: 0, superficie: 3,
           visto: Date.now(), ultimoEvento: 0, posicaoAceita: false,
           ultimoEventoPos: null, sessaoHash: null, mapa: 'cidade',
+          posicaoAceitaEm: 0,
         };
         jogadores.set(id, j);
         if (protocolo >= 2) {
@@ -295,10 +296,22 @@ const servidor = http.createServer((req, res) => {
       if (posicaoValida(x, y, z)) {
         if (!j.posicaoAceita) {
           j.x = x; j.y = y; j.z = z; j.posicaoAceita = true;
+          j.posicaoAceitaEm = Date.now();
         } else {
           const custo = Math.hypot(x - j.x, y - j.y) + Math.abs(z - j.z) * 0.5;
           if (custo === 0 || gastarFicha('mov:' + id, 36, 18, custo)) {
             j.x = x; j.y = y; j.z = z;
+            j.posicaoAceitaEm = Date.now();
+          } else if (Date.now() - (j.posicaoAceitaEm || 0) > 3000) {
+            // Ressincroniza depois de 3 segundos recusando:
+            // rede que tropecou, servidor que reiniciou ou
+            // pessoa que atravessou o mapa com os pedidos
+            // falhando nao pode ficar com a posicao velha
+            // para sempre (presenca e canal Falar usam esta
+            // posicao). Teleporte continua custando o balde
+            // inteiro e esperando, sem virar caminho livre.
+            j.x = x; j.y = y; j.z = z;
+            j.posicaoAceitaEm = Date.now();
           }
         }
       }
@@ -325,22 +338,25 @@ const servidor = http.createServer((req, res) => {
           ex = inteiro(p[1]); ey = inteiro(p[2]); ez = inteiro(p[3]);
           extra = inteiro(p[4]);
         } else continue;
-        if (seqJogador === null || seqJogador <= j.ultimoEvento ||
-            seqJogador > j.ultimoEvento + 1000) continue;
+        if (seqJogador === null || seqJogador <= j.ultimoEvento) continue;
         if (tipo === null || tipo < 0 || tipo > 6) continue;
         if (extra === null || extra < 0 || extra > 99) continue;
         if (!posicaoValida(ex, ey, ez)) continue;
-        const ref = j.ultimoEventoPos;
-        // Passo/esbarra/pulo acontecem pertinho do evento
-        // anterior; pouso pode vir depois de voar andando no
-        // ar, e porta/sininho depois de atravessar. O primeiro
-        // evento da sessao nao tem referencia: a posicao do
-        // pedido ja pode estar adiante dele (lote atrasado),
-        // entao ele entra sem essa conferencia.
-        const alcance = tipo >= 3 ? 8 : 2;
-        if (ref && (Math.abs(ex - ref.x) > alcance ||
-            Math.abs(ey - ref.y) > alcance ||
-            Math.abs(ez - ref.z) > 6)) continue;
+        // Sem trava de distancia do evento anterior (correcao
+        // de 2026-12-20, relato de Kleyton: perto da
+        // lanchonete ele nao ouvia os passos da Bella nem a
+        // porta abrindo e o sininho quando ela entrava). A
+        // conferencia antiga recusava para sempre todo evento
+        // a mais de 2 passos do ultimo aceito: um unico lote
+        // perdido na rede (ou o servidor reiniciando com o
+        // contador do cliente ja alto) silenciava passos,
+        // porta e sininho ate a pessoa voltar para perto da
+        // referencia velha. Evento e so som posicional: a
+        // protecao que fica e coordenadas validas, numero
+        // sempre crescente (duplicado nao entra de novo) e o
+        // limite de ritmo abaixo. Salto grande no numero
+        // (sessao nova, lote perdido) vira a nova referencia,
+        // sem recusar o resto da sessao.
         j.ultimoEvento = seqJogador;
         if (!gastarFicha('passo:' + id, 36, 18, 1)) continue;
         j.ultimoEventoPos = {x: ex, y: ey, z: ez};
