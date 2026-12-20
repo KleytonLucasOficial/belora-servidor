@@ -46,6 +46,7 @@ const SUPERFICIES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 
 const jogadores = new Map(); // id interno (segredo da sessao) -> dados
 const conversas = [];
+const falas = [];
 const eventosPasso = [];
 let seqEvento = Date.now();
 const baldes = new Map(); // chave -> {fichas, quando} limite por ritmo
@@ -65,6 +66,7 @@ function limpar() {
   const agora = Date.now();
   for (const [id, j] of jogadores) if (agora - j.visto > 60000) jogadores.delete(id);
   while (conversas.length && agora - conversas[0].quando > 120000) conversas.shift();
+  while (falas.length && agora - falas[0].quando > 120000) falas.shift();
   while (eventosPasso.length && agora - eventosPasso[0].quando > 30000) eventosPasso.shift();
   if (baldes.size > 5000) for (const [k, b] of baldes) if (agora - b.quando > 600000) baldes.delete(k);
   for (const [ip, f] of falhasCodigo)
@@ -304,8 +306,18 @@ const servidor = http.createServer((req, res) => {
         conversas.push({publico: j.publico, nome: j.nome, texto: conversa, quando: Date.now()});
         while (conversas.length > MAX_CONVERSAS_GUARDADAS) conversas.shift();
       }
+      // Canal Falar: mesma protecao/limite do chat. A posicao
+      // guardada e a posicao aceita do jogador no servidor,
+      // nunca uma coordenada solta mandada no campo.
+      const fala = textoLimpo(campo.falar, 200);
+      if (fala && gastarFicha('falar:' + id, 4, 0.6, 1)) {
+        falas.push({publico: j.publico, nome: j.nome, x: j.x, y: j.y, z: j.z,
+          texto: fala, quando: Date.now()});
+        while (falas.length > MAX_CONVERSAS_GUARDADAS) falas.shift();
+      }
       const desde = Math.max(0, inteiro(campo.desdeConversa) || 0);
       const desdeEvento = Math.max(0, inteiro(campo.desdeEvento) || 0);
+      const desdeFalar = Math.max(0, inteiro(campo.desdeFalar) || 0);
       const linhas = ['ok=1', 'id=' + id,
         'mundoSegundos=' + mundoSegundosAgora(),
         'clima=' + climaAgora()];
@@ -329,6 +341,16 @@ const servidor = http.createServer((req, res) => {
           linhas.push('conversa=' + [c.quando, c.nome, c.texto].join('|'));
           conversasEnviadas++;
         }
+      }
+      let falasEnviadas = 0;
+      for (const f of falas) {
+        if (f.publico === j.publico || f.quando <= desdeFalar || falasEnviadas >= 50) continue;
+        // So a menos de 20 passos ouve o canal Falar; o
+        // cliente confere de novo e posiciona o som em 3D.
+        const distancia = Math.hypot(f.x - j.x, f.y - j.y, f.z - j.z);
+        if (distancia >= 20) continue;
+        linhas.push('fala=' + [f.quando, f.nome, f.x, f.y, f.z, f.texto].join('|'));
+        falasEnviadas++;
       }
       responder(res, 200, linhas);
     } catch (e) {
