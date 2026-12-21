@@ -209,6 +209,17 @@ const presencas = new Map(); // nome normalizado -> {publico, visto}
 const conversas = [];
 const falas = [];
 const gritos = [];
+// Canal Telepatia (pedido de Kleyton em 2026-12-20):
+// privado entre duas pessoas. A mensagem so e entregue
+// ao destinatario e o resultado (entregue, ausente ou
+// telepatia do destinatario desabilitada) volta so para
+// quem mandou, para o som de enviado tocar so com a
+// entrega confirmada. Pedido repetido (mesma pessoa e
+// mesmo numero) nao entrega duas vezes.
+const telepatias = []; // {seq, paraPresenca, deNome, texto, quando}
+const telepatiaResultados = []; // {seq, paraPresenca, pedido, estado, nomeDestino, quando}
+const telepatiaPedidosVistos = new Map(); // presenca:pedido -> quando
+let seqTelepatia = Date.now();
 const eventosPasso = [];
 let seqEvento = Date.now();
 const baldes = new Map(); // chave -> {fichas, quando} limite por ritmo
@@ -240,6 +251,10 @@ function limpar() {
   while (conversas.length && agora - conversas[0].quando > 120000) conversas.shift();
   while (falas.length && agora - falas[0].quando > 120000) falas.shift();
   while (gritos.length && agora - gritos[0].quando > 120000) gritos.shift();
+  while (telepatias.length && agora - telepatias[0].quando > 120000) telepatias.shift();
+  while (telepatiaResultados.length && agora - telepatiaResultados[0].quando > 120000) telepatiaResultados.shift();
+  for (const [k, quando] of telepatiaPedidosVistos)
+    if (agora - quando > 120000) telepatiaPedidosVistos.delete(k);
   while (eventosPasso.length && agora - eventosPasso[0].quando > 30000) eventosPasso.shift();
   if (baldes.size > 5000) for (const [k, b] of baldes) if (agora - b.quando > 600000) baldes.delete(k);
   for (const [ip, f] of falhasCodigo)
@@ -359,7 +374,8 @@ const servidor = http.createServer((req, res) => {
           // (ate 20000 unidades UTF-16 com caracteres
           // raros); os demais campos continuam curtinhos.
           const teto = (chave === 'conversa' || chave === 'falar'
-            || chave === 'gritar') ? MAX_MENSAGEM * 4 : 512;
+            || chave === 'gritar' || chave === 'telepatiaMensagem')
+            ? MAX_MENSAGEM * 4 : 512;
           if (valor.length <= teto) campo[chave] = valor;
         }
       }
@@ -425,6 +441,13 @@ const servidor = http.createServer((req, res) => {
       // Mapa atual (canal Gritar): por enquanto cidade e
       // dentro da lanchonete sao o mesmo mapa. Cliente antigo
       // sem o campo fica em 'cidade'. Mapas futuros separam.
+      // Telepatia ligada/desabilitada nas configuracoes
+      // da pessoa. Cliente antigo nao manda o campo: sem
+      // telepatia, nao recebe (quem mandar ouve ausente).
+      if ('telepatiaLigada' in campo) {
+        j.telepatiaCapaz = true;
+        j.telepatiaLigada = campo.telepatiaLigada !== '0';
+      }
       const mapaPedido = String(campo.mapa || '').toLowerCase();
       if (/^[a-z0-9-]{1,30}$/.test(mapaPedido)) j.mapa = mapaPedido;
       const nomePedido = textoLimpo(campo.nome, 30);
@@ -538,10 +561,63 @@ const servidor = http.createServer((req, res) => {
           mapa: j.mapa, texto: grito, quando: Date.now()});
         while (gritos.length > MAX_CONVERSAS_GUARDADAS) gritos.shift();
       }
+      // Canal Telepatia: nome do destinatario sem
+      // diferenciar maiusculas nem acentos, mensagem ate
+      // 5000 caracteres, mesma protecao/limite dos outros
+      // canais. So entrega se a pessoa estiver online
+      // (vista nos ultimos 15 segundos, como na presenca),
+      // com cliente que tem telepatia e com ela ativada.
+      const telepatiaPedido = inteiro(campo.telepatiaPedido);
+      if (telepatiaPedido !== null && telepatiaPedido > 0) {
+        const chavePedido = j.presencaPublico + ':' + telepatiaPedido;
+        if (!telepatiaPedidosVistos.has(chavePedido)) {
+          telepatiaPedidosVistos.set(chavePedido, Date.now());
+          const paraNome = textoLimpo(campo.telepatiaPara, 30);
+          const textoTelepatia = textoLimpo(campo.telepatiaMensagem, MAX_MENSAGEM);
+          let estado = 'ausente';
+          let nomeDestino = paraNome;
+          let destinatario = null;
+          if (paraNome && textoTelepatia) {
+            const chavePara = nomeNormalizado(paraNome);
+            for (const o of jogadores.values()) {
+              if (o.id === id) continue;
+              if (nomeNormalizado(o.nomeBase) !== chavePara) continue;
+              if (Date.now() - o.visto > 15000) continue;
+              if (!destinatario || o.visto > destinatario.visto)
+                destinatario = o;
+            }
+          }
+          if (!j.telepatiaCapaz || j.telepatiaLigada === false) {
+            estado = 'propria';
+          } else if (destinatario && destinatario.telepatiaCapaz) {
+            nomeDestino = destinatario.nomeBase;
+            if (destinatario.telepatiaLigada === false) {
+              estado = 'desabilitada';
+            } else if (!gastarMensagem('telepatia', id, textoTelepatia)) {
+              estado = 'limite';
+            } else {
+              estado = 'ok';
+              telepatias.push({seq: ++seqTelepatia,
+                paraPresenca: destinatario.presencaPublico,
+                deNome: j.nomeBase, texto: textoTelepatia,
+                quando: Date.now()});
+              while (telepatias.length > MAX_CONVERSAS_GUARDADAS) telepatias.shift();
+            }
+          }
+          telepatiaResultados.push({seq: ++seqTelepatia,
+            paraPresenca: j.presencaPublico, pedido: telepatiaPedido,
+            estado, nomeDestino, quando: Date.now()});
+          while (telepatiaResultados.length > MAX_CONVERSAS_GUARDADAS)
+            telepatiaResultados.shift();
+        }
+      }
       const desde = Math.max(0, inteiro(campo.desdeConversa) || 0);
       const desdeEvento = Math.max(0, inteiro(campo.desdeEvento) || 0);
       const desdeFalar = Math.max(0, inteiro(campo.desdeFalar) || 0);
       const desdeGritar = Math.max(0, inteiro(campo.desdeGritar) || 0);
+      const desdeTelepatia = Math.max(0, inteiro(campo.desdeTelepatia) || 0);
+      const desdeTelepatiaResultado = Math.max(0,
+        inteiro(campo.desdeTelepatiaResultado) || 0);
       const npc = npcAgora();
       const linhas = ['ok=1', 'id=' + id,
         'mundoSegundos=' + mundoSegundosAgora(),
@@ -621,6 +697,28 @@ const servidor = http.createServer((req, res) => {
         linhas.push('grito=' + [g.quando, g.nome, g.texto].join('|'));
         gritosEnviados++;
         caracteresGrito += g.texto.length;
+      }
+      // Telepatia recebida: somente para o destinatario
+      // (mesma presenca estavel entre reconexoes), nunca
+      // para quem estiver perto nem para o resto do mundo.
+      let telepatiasEnviadas = 0;
+      let caracteresTelepatia = 0;
+      for (const t of telepatias) {
+        if (t.paraPresenca !== j.presencaPublico
+            || t.seq <= desdeTelepatia || telepatiasEnviadas >= 50) continue;
+        if (telepatiasEnviadas > 0 && caracteresTelepatia
+            + t.texto.length > MAX_CARACTERES_RESPOSTA_CANAL) break;
+        linhas.push('telepatiaRecebida=' + [t.seq, t.deNome, t.texto].join('|'));
+        telepatiasEnviadas++;
+        caracteresTelepatia += t.texto.length;
+      }
+      // Resultado da telepatia que eu mandei: somente para
+      // quem mandou.
+      for (const r of telepatiaResultados) {
+        if (r.paraPresenca !== j.presencaPublico
+            || r.seq <= desdeTelepatiaResultado) continue;
+        linhas.push('telepatiaResultado=' +
+          [r.seq, r.pedido, r.estado, r.nomeDestino].join('|'));
       }
       responder(res, 200, linhas);
     } catch (e) {
