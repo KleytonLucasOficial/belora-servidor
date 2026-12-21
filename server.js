@@ -348,7 +348,17 @@ function posicaoValida(x, y, z) {
   // 2026-12-21: pode, faz sentido nao flutuar): parede,
   // base e telhado nao sao lugar de ficar, e ninguem
   // fica embaixo do templo.
+  // Lojas do armeiro (x=276/296) e do ferreiro
+  // (x=304/324), 21x21x21 debaixo do templo, frente
+  // sul em y=411 e portas em x=286/314: interior livre
+  // e portas sao posicao/evento validos no chao/pulo.
+  const dentroLoja = ((x >= 277 && x <= 295) ||
+      (x >= 305 && x <= 323)) && y >= 412 && y <= 430 &&
+    z >= 0 && z <= 5;
+  const portaLoja = (x === 286 || x === 314) &&
+    y === 411 && z >= 0 && z <= 6;
   if (x >= 272 && x <= 328 && y >= 411 && y <= 467 &&
+      !dentroLoja && !portaLoja &&
       !(x >= 273 && x <= 327 && y >= 412 && y <= 466 &&
         z >= 30 && z <= 35) &&
       !(x >= 298 && x <= 302 && y === 411 &&
