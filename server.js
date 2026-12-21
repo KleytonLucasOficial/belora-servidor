@@ -327,11 +327,14 @@ function posicaoValida(x, y, z) {
   // y=371/410): ninguem fica dentro do trilho.
   if ((x === 297 || x === 303) && y >= 371 && y <= 410) return false;
   // Templo no topo, 55x55 por dentro (paredes
-  // x=272/328, y=411/467, piso z=30): posicao valida so
-  // no interior livre (x=273/327, y=412/466); parede,
-  // porta, base e telhado nao sao lugar de ficar.
+  // x=272/328, y=411/467, piso z=30): posicao valida no
+  // interior livre (x=273/327, y=412/466) e no portal
+  // sem barreira nenhuma (x=298/302, y=411, decisao de
+  // Kleyton em 2026-12-21); parede, base e telhado nao
+  // sao lugar de ficar.
   if (x >= 272 && x <= 328 && y >= 411 && y <= 467 &&
-      !(x >= 273 && x <= 327 && y >= 412 && y <= 466)) return false;
+      !(x >= 273 && x <= 327 && y >= 412 && y <= 466) &&
+      !(x >= 298 && x <= 302 && y === 411)) return false;
   return true;
 }
 
