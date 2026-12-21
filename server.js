@@ -326,12 +326,12 @@ function posicaoValida(x, y, z) {
   // escadaria e do corredor do templo (x=295 e x=301,
   // y=371/410): ninguem fica dentro do trilho.
   if ((x === 295 || x === 301) && y >= 371 && y <= 410) return false;
-  // Templo no topo (x=283/317, y=411/445, piso z=30):
-  // posicao valida so no interior livre (x=284/316,
-  // y=412/444); parede, porta, base e telhado nao sao
-  // lugar de ficar.
-  if (x >= 283 && x <= 317 && y >= 411 && y <= 445 &&
-      !(x >= 284 && x <= 316 && y >= 412 && y <= 444)) return false;
+  // Templo no topo, 30x30 por dentro (paredes
+  // x=282/313, y=411/442, piso z=30): posicao valida so
+  // no interior livre (x=283/312, y=412/441); parede,
+  // porta, base e telhado nao sao lugar de ficar.
+  if (x >= 282 && x <= 313 && y >= 411 && y <= 442 &&
+      !(x >= 283 && x <= 312 && y >= 412 && y <= 441)) return false;
   return true;
 }
 
