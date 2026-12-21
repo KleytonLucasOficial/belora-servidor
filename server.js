@@ -197,7 +197,7 @@ const MAX_SESSOES_POR_IP = 8;
 const MAX_EVENTOS_POR_PEDIDO = 40;
 const MAX_CONVERSAS_GUARDADAS = 200;
 const MAX_EVENTOS_GUARDADOS = 2000;
-const SUPERFICIES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+const SUPERFICIES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]); // 14: piso do templo (Passo05)
 
 // Presenca estavel por pessoa (2026-12-20, flood do Online):
 // sessao antiga e sessao nova da mesma pessoa conviviam ate
@@ -326,6 +326,12 @@ function posicaoValida(x, y, z) {
   // escadaria e do corredor do templo (x=295 e x=301,
   // y=371/410): ninguem fica dentro do trilho.
   if ((x === 295 || x === 301) && y >= 371 && y <= 410) return false;
+  // Templo no topo (x=283/317, y=411/445, piso z=30):
+  // posicao valida so no interior livre (x=284/316,
+  // y=412/444); parede, porta, base e telhado nao sao
+  // lugar de ficar.
+  if (x >= 283 && x <= 317 && y >= 411 && y <= 445 &&
+      !(x >= 284 && x <= 316 && y >= 412 && y <= 444)) return false;
   return true;
 }
 
