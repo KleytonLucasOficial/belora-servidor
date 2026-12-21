@@ -321,7 +321,7 @@ function nomeDeExibicao(j) {
 }
 function posicaoValida(x, y, z) {
   return x !== null && y !== null && z !== null &&
-    x >= 1 && x <= 500 && y >= 1 && y <= 500 && z >= 0 && z <= 20;
+    x >= 1 && x <= 500 && y >= 1 && y <= 500 && z >= 0 && z <= 35;
 }
 
 const servidor = http.createServer((req, res) => {
@@ -471,7 +471,16 @@ const servidor = http.createServer((req, res) => {
           j.x = x; j.y = y; j.z = z; j.posicaoAceita = true;
           j.posicaoAceitaEm = Date.now();
         } else {
-          const custo = Math.hypot(x - j.x, y - j.y) + Math.abs(z - j.z) * 0.5;
+          // Escadaria do templo (x=296/300, y=345/350): cada
+          // degrau sobe/desce 6 de z num passo so; esse salto
+          // de altura andando na escada nao e teleporte e nao
+          // paga o custo de altura, senao subir segurando a
+          // seta estourava o credito de movimento.
+          const naEscada = (xx, yy) => xx >= 296 && xx <= 300 && yy >= 345 && yy <= 350;
+          const degrauEscada = naEscada(x, y) && naEscada(j.x, j.y) &&
+            Math.abs(y - j.y) <= 1 && Math.abs(z - j.z) <= 6;
+          const custo = Math.hypot(x - j.x, y - j.y) +
+            (degrauEscada ? 0 : Math.abs(z - j.z) * 0.5);
           if (custo === 0 || gastarFicha('mov:' + id, 36, 18, custo)) {
             j.x = x; j.y = y; j.z = z;
             j.posicaoAceitaEm = Date.now();
