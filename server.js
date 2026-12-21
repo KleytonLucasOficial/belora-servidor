@@ -178,7 +178,16 @@ function npcAgora(agoraMs) {
     // simular horas de passeio de uma vez.
     npcEstado.ultimoPassoEm = agora;
   }
-  while (agora - npcEstado.ultimoPassoEm >= NPC_PASSO_MS) {
+  // Comprando dele (menu de produtos, 2026-12-21): ele
+  // para de andar para todos enquanto alguem compra; o
+  // relogio do passo acompanha para nao dar rajada depois.
+  let comprando = false;
+  for (const j of jogadores.values())
+    if (j.comprandoAlgodaoAte && agora < j.comprandoAlgodaoAte)
+      comprando = true;
+  if (comprando) npcEstado.ultimoPassoEm = agora;
+  while (!comprando
+      && agora - npcEstado.ultimoPassoEm >= NPC_PASSO_MS) {
     npcEstado.ultimoPassoEm += NPC_PASSO_MS;
     npcUmPasso(npcEstado);
   }
@@ -486,6 +495,15 @@ const servidor = http.createServer((req, res) => {
       // Telepatia ligada/desabilitada nas configuracoes
       // da pessoa. Cliente antigo nao manda o campo: sem
       // telepatia, nao recebe (quem mandar ouve ausente).
+      // Menu de produtos do algodao doce aberto: pausa o
+      // passeio dele para todos (validado pela posicao
+      // aceita, pertinho dele, com prazo curto renovado
+      // a cada consulta enquanto o menu estiver aberto).
+      if (campo.comprandoAlgodao === '1' && j.posicaoAceita
+          && Math.hypot(j.x - npcEstado.x, j.y - npcEstado.y) <= 6)
+        j.comprandoAlgodaoAte = Date.now() + 3000;
+      else if (campo.comprandoAlgodao === '0')
+        j.comprandoAlgodaoAte = 0;
       if ('telepatiaLigada' in campo) {
         j.telepatiaCapaz = true;
         j.telepatiaLigada = campo.telepatiaLigada !== '0';
