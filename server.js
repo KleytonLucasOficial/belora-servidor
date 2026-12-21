@@ -471,12 +471,12 @@ const servidor = http.createServer((req, res) => {
           j.x = x; j.y = y; j.z = z; j.posicaoAceita = true;
           j.posicaoAceitaEm = Date.now();
         } else {
-          // Escadaria do templo (x=296/300, y=345/360): cada
+          // Escadaria e corredor do templo (x=296/300, y=345/370): cada
           // fileira sobe/desce 2 de z num passo so; esse salto
           // de altura andando na escada nao e teleporte e nao
           // paga o custo de altura, senao subir segurando a
           // seta estourava o credito de movimento.
-          const naEscada = (xx, yy) => xx >= 296 && xx <= 300 && yy >= 345 && yy <= 360;
+          const naEscada = (xx, yy) => xx >= 296 && xx <= 300 && yy >= 345 && yy <= 370;
           const degrauEscada = naEscada(x, y) && naEscada(j.x, j.y) &&
             Math.abs(y - j.y) <= 1 && Math.abs(z - j.z) <= 2;
           const custo = Math.hypot(x - j.x, y - j.y) +
