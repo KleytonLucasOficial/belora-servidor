@@ -323,15 +323,15 @@ function posicaoValida(x, y, z) {
   if (x === null || y === null || z === null) return false;
   if (x < 1 || x > 500 || y < 1 || y > 500 || z < 0 || z > 35) return false;
   // Fileira de trilho ocupando o quadrado ao lado da
-  // escadaria e do corredor do templo (x=295 e x=301,
+  // escadaria e do corredor do templo (x=297 e x=303,
   // y=371/410): ninguem fica dentro do trilho.
-  if ((x === 295 || x === 301) && y >= 371 && y <= 410) return false;
+  if ((x === 297 || x === 303) && y >= 371 && y <= 410) return false;
   // Templo no topo, 55x55 por dentro (paredes
-  // x=270/326, y=411/467, piso z=30): posicao valida so
-  // no interior livre (x=271/325, y=412/466); parede,
+  // x=272/328, y=411/467, piso z=30): posicao valida so
+  // no interior livre (x=273/327, y=412/466); parede,
   // porta, base e telhado nao sao lugar de ficar.
-  if (x >= 270 && x <= 326 && y >= 411 && y <= 467 &&
-      !(x >= 271 && x <= 325 && y >= 412 && y <= 466)) return false;
+  if (x >= 272 && x <= 328 && y >= 411 && y <= 467 &&
+      !(x >= 273 && x <= 327 && y >= 412 && y <= 466)) return false;
   return true;
 }
 
@@ -482,12 +482,12 @@ const servidor = http.createServer((req, res) => {
           j.x = x; j.y = y; j.z = z; j.posicaoAceita = true;
           j.posicaoAceitaEm = Date.now();
         } else {
-          // Escadaria e corredor do templo (x=296/300, y=370/410): cada
+          // Escadaria e corredor do templo (x=298/302, y=370/410): cada
           // fileira sobe/desce 1 de z num passo so; esse salto
           // de altura andando na escada nao e teleporte e nao
           // paga o custo de altura, senao subir segurando a
           // seta estourava o credito de movimento.
-          const naEscada = (xx, yy) => xx >= 296 && xx <= 300 && yy >= 370 && yy <= 410;
+          const naEscada = (xx, yy) => xx >= 298 && xx <= 302 && yy >= 370 && yy <= 410;
           const degrauEscada = naEscada(x, y) && naEscada(j.x, j.y) &&
             Math.abs(y - j.y) <= 1 && Math.abs(z - j.z) <= 2;
           const custo = Math.hypot(x - j.x, y - j.y) +
