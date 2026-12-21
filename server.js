@@ -320,8 +320,13 @@ function nomeDeExibicao(j) {
   return j.nomeBase + ' (' + j.publico.slice(0, 4) + ')';
 }
 function posicaoValida(x, y, z) {
-  return x !== null && y !== null && z !== null &&
-    x >= 1 && x <= 500 && y >= 1 && y <= 500 && z >= 0 && z <= 35;
+  if (x === null || y === null || z === null) return false;
+  if (x < 1 || x > 500 || y < 1 || y > 500 || z < 0 || z > 35) return false;
+  // Fileira de trilho ocupando o quadrado ao lado da
+  // escadaria e do corredor do templo (x=295 e x=301,
+  // y=371/410): ninguem fica dentro do trilho.
+  if ((x === 295 || x === 301) && y >= 371 && y <= 410) return false;
+  return true;
 }
 
 const servidor = http.createServer((req, res) => {
@@ -471,12 +476,12 @@ const servidor = http.createServer((req, res) => {
           j.x = x; j.y = y; j.z = z; j.posicaoAceita = true;
           j.posicaoAceitaEm = Date.now();
         } else {
-          // Escadaria e corredor do templo (x=296/300, y=345/370): cada
-          // fileira sobe/desce 2 de z num passo so; esse salto
+          // Escadaria e corredor do templo (x=296/300, y=370/410): cada
+          // fileira sobe/desce 1 de z num passo so; esse salto
           // de altura andando na escada nao e teleporte e nao
           // paga o custo de altura, senao subir segurando a
           // seta estourava o credito de movimento.
-          const naEscada = (xx, yy) => xx >= 296 && xx <= 300 && yy >= 345 && yy <= 370;
+          const naEscada = (xx, yy) => xx >= 296 && xx <= 300 && yy >= 370 && yy <= 410;
           const degrauEscada = naEscada(x, y) && naEscada(j.x, j.y) &&
             Math.abs(y - j.y) <= 1 && Math.abs(z - j.z) <= 2;
           const custo = Math.hypot(x - j.x, y - j.y) +
