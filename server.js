@@ -52,10 +52,24 @@ function npcCelulaLivre(x, y) {
   // 2026-12-20) e nunca anda para o espaco de um jogador:
   // sem atravessar, sem bugar junto, sincronizado para os
   // dois esbarrarem nele no mesmo lugar.
+  // NPCs futuros tambem nao atravessam barreira nenhuma
+  // (pedido de Kleyton em 2026-12-21): base do templo
+  // preenchendo ate o chao, paredes, portal, escadaria,
+  // corredor, corrimao, restaurante, porta e colunas
+  // barram o passo do NPC.
   if (x < NPC_PRACA.xMin || x > NPC_PRACA.xMax
     || y < NPC_PRACA.yMin || y > NPC_PRACA.yMax) return false;
   if (x >= NPC_FONTE.xMin && x <= NPC_FONTE.xMax
     && y >= NPC_FONTE.yMin && y <= NPC_FONTE.yMax) return false;
+  if (x >= 272 && x <= 328 && y >= 411 && y <= 467) return false;
+  if (x >= 298 && x <= 302 && y >= 371 && y <= 410) return false;
+  if ((x === 297 || x === 303) && y >= 371 && y <= 410) return false;
+  if ((x === 1 || x === 32) && y >= 469 && y <= 500) return false;
+  if ((y === 469 || y === 500) && x >= 1 && x <= 32) return false;
+  if ([[250,340],[260,340],[260,350],[250,350],
+       [340,250],[340,260],[350,250],[350,260],
+       [255,345],[345,255]].some(([cx, cy]) => cx === x && cy === y))
+    return false;
   for (const j of jogadores.values())
     if (j.posicaoAceita && j.x === x && j.y === y) return false;
   return true;
@@ -328,13 +342,17 @@ function posicaoValida(x, y, z) {
   if ((x === 297 || x === 303) && y >= 371 && y <= 410) return false;
   // Templo no topo, 55x55 por dentro (paredes
   // x=272/328, y=411/467, piso z=30): posicao valida no
-  // interior livre (x=273/327, y=412/466) e no portal
-  // sem barreira nenhuma (x=298/302, y=411, decisao de
-  // Kleyton em 2026-12-21); parede, base e telhado nao
-  // sao lugar de ficar.
+  // interior livre (x=273/327, y=412/466, z=30/35 no
+  // pulo) e no portal (x=298/302, y=411, z=30/35). A
+  // base preenche ate o chao da cidade (Kleyton em
+  // 2026-12-21: pode, faz sentido nao flutuar): parede,
+  // base e telhado nao sao lugar de ficar, e ninguem
+  // fica embaixo do templo.
   if (x >= 272 && x <= 328 && y >= 411 && y <= 467 &&
-      !(x >= 273 && x <= 327 && y >= 412 && y <= 466) &&
-      !(x >= 298 && x <= 302 && y === 411)) return false;
+      !(x >= 273 && x <= 327 && y >= 412 && y <= 466 &&
+        z >= 30 && z <= 35) &&
+      !(x >= 298 && x <= 302 && y === 411 &&
+        z >= 30 && z <= 35)) return false;
   return true;
 }
 
