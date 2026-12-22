@@ -44,7 +44,7 @@ function mundoSegundosAgora() {
 // onde estava. Nao briga e ainda nao vende nada.
 const jogadores = new Map(); // id interno (segredo da sessao) -> dados
 const NPC_PASSO_MS = 1000; // 1 passo por segundo
-const NPC_APROXIMACAO_MS = 650; // vindo vender: calmo, sem rajada
+const NPC_APROXIMACAO_MS = 320; // vindo vender: chega antes de o cumprimento terminar, sem rajada
 const NPC_MATRACA_INTERVALO_MS = 15000;
 const NPC_PRACA = {xMin: 261, xMax: 340, yMin: 261, yMax: 340};
 const NPC_FONTE = {xMin: 288, xMax: 313, yMin: 288, yMax: 313};
@@ -167,33 +167,12 @@ function npcUmPasso(npc) {
   }
   npcUmPasso(npc);
 }
-function npcEscolherAlvoCompra(comprador) {
-  // Ponto fixo de parada escolhido uma vez: ja a um
-  // passo, fica onde esta; senao prefere um passo ao
-  // ladinho livre mais perto (norte no empate).
-  // Nao recalcula seguindo o jogador depois.
-  if (Math.abs(npcEstado.x - comprador.x)
-      + Math.abs(npcEstado.y - comprador.y) === 1)
-    return {x: npcEstado.x, y: npcEstado.y};
-  let melhor = null, melhorDistancia = Infinity;
-  for (const [dx, dy] of [[0,1],[1,0],[-1,0],[0,-1]]) {
-    const x = comprador.x + dx, y = comprador.y + dy;
-    if (!npcCelulaLivre(x, y)) continue;
-    const distancia = Math.abs(npcEstado.x - x)
-      + Math.abs(npcEstado.y - y);
-    if (distancia < melhorDistancia) {
-      melhorDistancia = distancia;
-      melhor = {x, y};
-    }
-  }
-  if (melhor) return melhor;
-  return {x: npcEstado.x, y: npcEstado.y};
-}
-function npcPassoAteAlvo(alvoX, alvoY) {
-  // Um passo pelo caminho livre mais curto, sem
-  // atravessar fonte, barracas, paredes ou jogadores.
+function npcCaminhoAteAlvo(alvoX, alvoY) {
+  // Caminho livre mais curto, sem atravessar fonte,
+  // barracas, paredes ou jogadores. Devolve os
+  // passos na ordem de andar, ou null sem caminho.
   if (npcEstado.x === alvoX && npcEstado.y === alvoY)
-    return false;
+    return [];
   const fila = [{x: npcEstado.x, y: npcEstado.y}];
   const veio = new Map([[npcEstado.x + ',' + npcEstado.y, null]]);
   for (let cabeca = 0; cabeca < fila.length; cabeca++) {
@@ -207,17 +186,44 @@ function npcPassoAteAlvo(alvoX, alvoY) {
       fila.push({x, y});
     }
   }
+  if (!veio.has(alvoX + ',' + alvoY)) return null;
+  const caminho = [];
   let atual = {x: alvoX, y: alvoY};
-  if (!veio.has(alvoX + ',' + alvoY)) return false;
-  while (true) {
-    const anterior = veio.get(atual.x + ',' + atual.y);
-    if (!anterior) return false;
-    if (anterior.x === npcEstado.x
-        && anterior.y === npcEstado.y) break;
-    atual = anterior;
+  while (!(atual.x === npcEstado.x && atual.y === npcEstado.y)) {
+    caminho.unshift(atual);
+    atual = veio.get(atual.x + ',' + atual.y);
+    if (!atual) return null;
   }
-  npcEstado.x = atual.x;
-  npcEstado.y = atual.y;
+  return caminho;
+}
+function npcEscolherAlvoCompra(comprador) {
+  // Ponto fixo de parada escolhido uma vez: ja a um
+  // passo, fica onde esta; senao o ladinho livre
+  // mais perto pelo caminho real, qualquer direcao
+  // (norte no empate). Nao recalcula seguindo o
+  // jogador depois.
+  if (Math.abs(npcEstado.x - comprador.x)
+      + Math.abs(npcEstado.y - comprador.y) === 1)
+    return {x: npcEstado.x, y: npcEstado.y};
+  let melhor = null, melhorComprimento = Infinity;
+  for (const [dx, dy] of [[0,1],[1,0],[-1,0],[0,-1]]) {
+    const x = comprador.x + dx, y = comprador.y + dy;
+    if (!npcCelulaLivre(x, y)) continue;
+    const caminho = npcCaminhoAteAlvo(x, y);
+    if (caminho && caminho.length > 0
+        && caminho.length < melhorComprimento) {
+      melhorComprimento = caminho.length;
+      melhor = {x, y};
+    }
+  }
+  if (melhor) return melhor;
+  return {x: npcEstado.x, y: npcEstado.y};
+}
+function npcPassoAteAlvo(alvoX, alvoY) {
+  const caminho = npcCaminhoAteAlvo(alvoX, alvoY);
+  if (!caminho || caminho.length === 0) return false;
+  npcEstado.x = caminho[0].x;
+  npcEstado.y = caminho[0].y;
   npcEstado.passo++;
   return true;
 }
@@ -246,8 +252,9 @@ function npcAgora(agoraMs) {
     if (!comprador) comprador = j;
   }
   if (comprador) {
-    // Menu de vendedores: ele vem andando em ritmo
-    // calmo ate o ponto fixo pertinho de quem compra
+    // Menu de vendedores: ele vem andando ate o
+    // ladinho mais perto de quem compra, chegando
+    // antes de o cumprimento terminar,
     // e para ali. O alvo e escolhido uma vez e nao
     // segue o jogador; no maximo um passo por vez,
     // sem rajada para compensar atraso de rede.
@@ -257,7 +264,9 @@ function npcAgora(agoraMs) {
       npcEstado.alvoCompraX = alvo.x;
       npcEstado.alvoCompraY = alvo.y;
       npcEstado.compradorAlvoId = comprador.id;
-      npcEstado.ultimoPassoEm = agora;
+      // Primeiro passo ja no comeco do cumprimento,
+      // sem esperar o intervalo passar.
+      npcEstado.ultimoPassoEm = agora - NPC_APROXIMACAO_MS;
     }
     // Se alguem ocupou o ponto de parada, escolhe outro
     // ladinho livre uma vez, sem ficar perseguindo.
@@ -608,9 +617,14 @@ const servidor = http.createServer((req, res) => {
       // Parenteses importam: sem eles, o prazo ativo
       // renovava mesmo com comprandoAlgodao=0 e ele
       // ficava seguindo o jogador para sempre (.124).
+      // Cliente abre o menu a menos de cinco passos da
+      // grade; aqui uma tolerancia pequena cobre a
+      // posicao dele um pouquinho atrasada na rede,
+      // para o algodao vir cumprimentando e parar
+      // pertinho em vez de ficar parado longe.
       if (campo.comprandoAlgodao === '1' && j.posicaoAceita
-          && (Math.hypot(j.x - npcEstado.x,
-                j.y - npcEstado.y) <= 6
+          && (Math.abs(j.x - npcEstado.x)
+                + Math.abs(j.y - npcEstado.y) <= 6
             || (j.comprandoAlgodaoAte
               && Date.now() < j.comprandoAlgodaoAte)))
         j.comprandoAlgodaoAte = Date.now() + 3000;
