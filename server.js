@@ -66,9 +66,15 @@ function npcCelulaLivre(x, y) {
   if ((x === 297 || x === 303) && y >= 371 && y <= 410) return false;
   if ((x === 1 || x === 32) && y >= 469 && y <= 500) return false;
   if ((y === 469 || y === 500) && x >= 1 && x <= 32) return false;
+  // Barraquinhas de flores (nordeste) e frutas
+  // (sudoeste), .146: colunas e NPCs parados no centro
+  // barram o passo do algodao-doce igual as outras.
   if ([[250,340],[260,340],[260,350],[250,350],
        [340,250],[340,260],[350,250],[350,260],
-       [255,345],[345,255]].some(([cx, cy]) => cx === x && cy === y))
+       [340,340],[340,350],[350,340],[350,350],
+       [250,250],[250,260],[260,250],[260,260],
+       [255,345],[345,255],[345,345],[255,255]]
+      .some(([cx, cy]) => cx === x && cy === y))
     return false;
   for (const j of jogadores.values())
     if (j.posicaoAceita && j.x === x && j.y === y) return false;
