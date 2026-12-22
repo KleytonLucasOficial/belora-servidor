@@ -380,17 +380,18 @@ function posicaoValida(x, y, z) {
   // cada um, bem colados com a parede. Cozinheira:
   // interno x=3/5, y=497/499, NPC em (4, 498);
   // laterais x=2 e x=6 (y=496/499) e frente y=496,
-  // x=3/5. Garcom espelhado: interno x=27/29, NPC
-  // em (28, 498); laterais x=26 e x=30 e frente
-  // y=496, x=27/29. Ninguem fica dentro do balcao
+  // x=3/5. Garcom espelhado bem no canto (.132):
+  // interno x=28/30, NPC em (29, 498); laterais
+  // x=27 e x=31 e frente y=496, x=28/30. Ninguem
+  // fica dentro do balcao
   // nem atras dele: posicao e evento nessas celulas
   // nao sao validos, em qualquer altura do pulo.
   const protecaoBalcao = (y >= 496 && y <= 499 &&
-      (x === 2 || x === 6 || x === 26 || x === 30)) ||
+      (x === 2 || x === 6 || x === 27 || x === 31)) ||
     (y === 496 &&
-      ((x >= 3 && x <= 5) || (x >= 27 && x <= 29)));
+      ((x >= 3 && x <= 5) || (x >= 28 && x <= 30)));
   const areaBalcao = y >= 497 && y <= 499 &&
-    ((x >= 3 && x <= 5) || (x >= 27 && x <= 29));
+    ((x >= 3 && x <= 5) || (x >= 28 && x <= 30));
   if (protecaoBalcao || areaBalcao) return false;
   // Templo no topo, 55x55 por dentro (paredes
   // x=272/328, y=411/467, piso z=30): posicao valida no
@@ -636,9 +637,18 @@ const servidor = http.createServer((req, res) => {
           extra = inteiro(p[4]);
         } else continue;
         if (seqJogador === null || seqJogador <= j.ultimoEvento) continue;
-        if (tipo === null || tipo < 0 || tipo > 6) continue;
+        if (tipo === null || tipo < 0 || tipo > 7) continue;
         if (extra === null || extra < 0 || extra > 99) continue;
         if (!posicaoValida(ex, ey, ez)) continue;
+        // Pagando (tipo 7, .132): so o som de pagamento
+        // de quem pagou, para quem estiver perto ouvir
+        // posicional. Extra e o vendedor/cozinheira
+        // (0, 1, 2 ou 3), no chao e colado em quem
+        // pagou (posicao aceita dele no servidor), sem
+        // som fantasma longe nem atraves de parede:
+        // quem recebe confere o mesmo lado da parede.
+        if (tipo === 7 && (extra < 0 || extra > 3 || ez !== 0 ||
+            Math.hypot(ex - j.x, ey - j.y) > 6)) continue;
         // Sem trava de distancia do evento anterior (correcao
         // de 2026-12-20, relato de Kleyton: perto da
         // lanchonete ele nao ouvia os passos da Bella nem a
@@ -656,6 +666,11 @@ const servidor = http.createServer((req, res) => {
         // sem recusar o resto da sessao.
         j.ultimoEvento = seqJogador;
         if (!gastarFicha('passo:' + id, 36, 18, 1)) continue;
+        // Pagando tem limite proprio bem apertado:
+        // rajada curta de 3 e depois um a cada 5 s,
+        // compra de verdade nunca chega perto disso.
+        if (tipo === 7 &&
+            !gastarFicha('pagando:' + id, 3, 0.2, 1)) continue;
         j.ultimoEventoPos = {x: ex, y: ey, z: ez};
         eventosPasso.push({seq: ++seqEvento, publico: j.publico,
           x: ex, y: ey, z: ez, tipo, extra,
