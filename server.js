@@ -381,23 +381,23 @@ function posicaoValida(x, y, z) {
   // escadaria e do corredor do templo (x=297 e x=303,
   // y=371/410): ninguem fica dentro do trilho.
   if ((x === 297 || x === 303) && y >= 371 && y <= 410) return false;
-  // Balcoes do restaurante (2026-12-22, desenho
-  // ajustado pelo Kleyton depois de testar a .129):
-  // barreira de madeira em volta do quadrado 3x3 de
-  // cada um, bem colados com a parede. Cozinheira:
-  // interno x=3/5, y=497/499, NPC em (4, 498);
-  // laterais x=2 e x=6 (y=496/499) e frente y=496,
-  // x=3/5. Garcom espelhado bem no canto (.132):
-  // interno x=28/30, NPC em (29, 498); laterais
-  // x=27 e x=31 e frente y=496, x=28/30. Ninguem
-  // fica dentro do balcao
-  // nem atras dele: posicao e evento nessas celulas
-  // nao sao validos, em qualquer altura do pulo.
-  const protecaoBalcao = (y >= 496 && y <= 499 &&
+  // Balcoes do restaurante (2026-12-22; .149 parte
+  // interna 3x2, NPCs encostados na parede norte):
+  // barreira de madeira em volta do espaco interno
+  // de cada um, bem colados com a parede.
+  // Cozinheira: interno x=3/5, y=498/499, NPC em
+  // (4, 499); laterais x=2 e x=6 (y=497/499) e
+  // frente y=497, x=3/5. Garcom espelhado bem no
+  // canto: interno x=28/30, y=498/499, NPC em
+  // (29, 499); laterais x=27 e x=31 e frente y=497,
+  // x=28/30. Ninguem fica dentro do balcao nem atras
+  // dele: posicao e evento nessas celulas nao sao
+  // validos, em qualquer altura do pulo.
+  const protecaoBalcao = (y >= 497 && y <= 499 &&
       (x === 2 || x === 6 || x === 27 || x === 31)) ||
-    (y === 496 &&
+    (y === 497 &&
       ((x >= 3 && x <= 5) || (x >= 28 && x <= 30)));
-  const areaBalcao = y >= 497 && y <= 499 &&
+  const areaBalcao = y >= 498 && y <= 499 &&
     ((x >= 3 && x <= 5) || (x >= 28 && x <= 30));
   if (protecaoBalcao || areaBalcao) return false;
   // Templo no topo, 55x55 por dentro (paredes
