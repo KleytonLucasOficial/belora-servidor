@@ -181,15 +181,40 @@ function npcAgora(agoraMs) {
   // Comprando dele (menu de produtos, 2026-12-21): ele
   // para de andar para todos enquanto alguem compra; o
   // relogio do passo acompanha para nao dar rajada depois.
-  let comprando = false;
+  let comprador = null;
   for (const j of jogadores.values())
     if (j.comprandoAlgodaoAte && agora < j.comprandoAlgodaoAte)
-      comprando = true;
-  if (comprando) npcEstado.ultimoPassoEm = agora;
-  while (!comprando
-      && agora - npcEstado.ultimoPassoEm >= NPC_PASSO_MS) {
-    npcEstado.ultimoPassoEm += NPC_PASSO_MS;
-    npcUmPasso(npcEstado);
+      comprador = j;
+  if (comprador) {
+    // Menu de vendedores novo: ele vem andando ate um
+    // passo ao norte de quem compra e para ali, sem
+    // andar nem anunciar para quem compra (os outros
+    // ouvem o anuncio). Passos antes do cumprimento.
+    const alvoX = comprador.x, alvoY = comprador.y + 1;
+    if (npcEstado.x === alvoX && npcEstado.y === alvoY) {
+      npcEstado.ultimoPassoEm = agora;
+    } else {
+      while (agora - npcEstado.ultimoPassoEm >= 400
+          && !(npcEstado.x === alvoX && npcEstado.y === alvoY)) {
+        npcEstado.ultimoPassoEm += 400;
+        npcEstado.tx = alvoX; npcEstado.ty = alvoY;
+        npcEstado.desvioEixo = 0;
+        const antesX = npcEstado.x, antesY = npcEstado.y;
+        npcUmPasso(npcEstado);
+        if (npcEstado.x === antesX && npcEstado.y === antesY) {
+          npcEstado.ultimoPassoEm = agora;
+          break;
+        }
+      }
+      if (agora - npcEstado.ultimoPassoEm > 10000)
+        npcEstado.ultimoPassoEm = agora;
+    }
+    npcEstado.tx = npcEstado.x; npcEstado.ty = npcEstado.y;
+  } else {
+    while (agora - npcEstado.ultimoPassoEm >= NPC_PASSO_MS) {
+      npcEstado.ultimoPassoEm += NPC_PASSO_MS;
+      npcUmPasso(npcEstado);
+    }
   }
   const ms = Math.max(0, agora - EPOCA_MUNDO_MS);
   return {ms, x: npcEstado.x, y: npcEstado.y, z: 0,
@@ -500,7 +525,7 @@ const servidor = http.createServer((req, res) => {
       // aceita, pertinho dele, com prazo curto renovado
       // a cada consulta enquanto o menu estiver aberto).
       if (campo.comprandoAlgodao === '1' && j.posicaoAceita
-          && Math.hypot(j.x - npcEstado.x, j.y - npcEstado.y) <= 6)
+          && Math.hypot(j.x - npcEstado.x, j.y - npcEstado.y) <= 6 || (j.comprandoAlgodaoAte && Date.now() < j.comprandoAlgodaoAte))
         j.comprandoAlgodaoAte = Date.now() + 3000;
       else if (campo.comprandoAlgodao === '0')
         j.comprandoAlgodaoAte = 0;
