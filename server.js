@@ -66,16 +66,15 @@ function npcCelulaLivre(x, y) {
   if ((x === 297 || x === 303) && y >= 371 && y <= 410) return false;
   if ((x === 1 || x === 32) && y >= 469 && y <= 500) return false;
   if ((y === 469 || y === 500) && x >= 1 && x <= 32) return false;
-  // Barraquinhas de flores (nordeste) e frutas
-  // (sudoeste), .146/.147: colunas e NPCs parados no
-  // centro barram o passo do algodao-doce igual as
-  // outras. Flores um passinho pra leste na .147,
-  // nenhuma coluna dentro da praca.
-  if ([[250,340],[260,340],[260,350],[250,350],
-       [340,250],[340,260],[350,250],[350,260],
-       [341,340],[341,350],[351,340],[351,350],
+  // Barraquinhas da praca: colunas e NPCs parados no
+  // centro barram o passo do algodao-doce. Alinhamento
+  // .148: sorveteiro e flores um passinho pra norte,
+  // doces um passinho pra leste, frutas intacta.
+  if ([[250,341],[260,341],[260,351],[250,351],
+       [341,250],[341,260],[351,250],[351,260],
+       [341,341],[341,351],[351,341],[351,351],
        [250,250],[250,260],[260,250],[260,260],
-       [255,345],[345,255],[346,345],[255,255]]
+       [255,346],[346,255],[346,346],[255,255]]
       .some(([cx, cy]) => cx === x && cy === y))
     return false;
   for (const j of jogadores.values())
