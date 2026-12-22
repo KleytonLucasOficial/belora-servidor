@@ -374,6 +374,19 @@ function posicaoValida(x, y, z) {
   // escadaria e do corredor do templo (x=297 e x=303,
   // y=371/410): ninguem fica dentro do trilho.
   if ((x === 297 || x === 303) && y >= 371 && y <= 410) return false;
+  // Balcoes do restaurante (2026-12-22): protecao de
+  // madeira em L (frente y=496, lados x=5 e x=28) e
+  // quadrado 3x3 atras de cada um, com a cozinheira
+  // em (3, 498) e o garcom em (30, 498), bem colados
+  // com a parede. Ninguem fica dentro do balcao nem
+  // atras dele: posicao e evento nessas celulas nao
+  // sao validos, em qualquer altura do pulo.
+  const protecaoBalcao = (y === 496 &&
+      ((x >= 2 && x <= 4) || (x >= 29 && x <= 31))) ||
+    (y >= 497 && y <= 499 && (x === 5 || x === 28));
+  const areaBalcao = y >= 497 && y <= 499 &&
+    ((x >= 2 && x <= 4) || (x >= 29 && x <= 31));
+  if (protecaoBalcao || areaBalcao) return false;
   // Templo no topo, 55x55 por dentro (paredes
   // x=272/328, y=411/467, piso z=30): posicao valida no
   // interior livre (x=273/327, y=412/466, z=30/35 no
