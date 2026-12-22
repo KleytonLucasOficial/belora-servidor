@@ -400,6 +400,24 @@ function posicaoValida(x, y, z) {
   const areaBalcao = y >= 498 && y <= 499 &&
     ((x >= 3 && x <= 5) || (x >= 28 && x <= 30));
   if (protecaoBalcao || areaBalcao) return false;
+  // Balcoes do armeiro e do ferreiro (2026-12-22,
+  // .155): parte interna 5x2 encostada na parede
+  // norte de cada loja, centrada no eixo da porta.
+  // Armeiro: interno x=284/288, y=429/430, NPC em
+  // (286, 430); frente y=428 x=284/288 e laterais
+  // x=283 e x=289, y=428/430. Ferreiro: interno
+  // x=312/316, y=429/430, NPC em (314, 430); frente
+  // y=428 x=312/316 e laterais x=311 e x=317,
+  // y=428/430. Ninguem fica dentro do balcao nem
+  // atras dele, em qualquer altura do pulo.
+  const protecaoBalcaoLoja = (y === 428 &&
+      ((x >= 284 && x <= 288) ||
+       (x >= 312 && x <= 316))) ||
+    (y >= 428 && y <= 430 &&
+      (x === 283 || x === 289 || x === 311 || x === 317));
+  const areaBalcaoLoja = y >= 429 && y <= 430 &&
+    ((x >= 284 && x <= 288) || (x >= 312 && x <= 316));
+  if (protecaoBalcaoLoja || areaBalcaoLoja) return false;
   // Templo no topo, 55x55 por dentro (paredes
   // x=272/328, y=411/467, piso z=30): posicao valida no
   // interior livre (x=273/327, y=412/466, z=30/35 no
