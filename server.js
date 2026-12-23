@@ -376,7 +376,7 @@ function nomeDeExibicao(j) {
 }
 function posicaoValida(x, y, z) {
   if (x === null || y === null || z === null) return false;
-  if (x < 1 || x > 500 || y < 1 || y > 500 || z < 0 || z > 35) return false;
+  if (x < 1 || x > 500 || y < 1 || y > 500 || z < 0 || z > 40) return false;
   // Fileira de trilho ocupando o quadrado ao lado da
   // escadaria e do corredor do templo (x=297 e x=303,
   // y=371/410): ninguem fica dentro do trilho.
@@ -420,8 +420,8 @@ function posicaoValida(x, y, z) {
   if (protecaoBalcaoLoja || areaBalcaoLoja) return false;
   // Templo no topo, 55x55 por dentro (paredes
   // x=272/328, y=411/467, piso z=30): posicao valida no
-  // interior livre (x=273/327, y=412/466, z=30/35 no
-  // pulo) e no portal (x=298/302, y=411, z=30/35). A
+  // interior livre (x=273/327, y=412/466, z=30/40 no
+  // pulo) e no portal (x=298/302, y=411, z=30/40, dez de altura .161). A
   // base preenche ate o chao da cidade (Kleyton em
   // 2026-12-21: pode, faz sentido nao flutuar): parede,
   // base e telhado nao sao lugar de ficar, e ninguem
@@ -438,9 +438,9 @@ function posicaoValida(x, y, z) {
   if (x >= 272 && x <= 328 && y >= 411 && y <= 467 &&
       !dentroLoja && !portaLoja &&
       !(x >= 273 && x <= 327 && y >= 412 && y <= 466 &&
-        z >= 30 && z <= 35) &&
+        z >= 30 && z <= 40) &&
       !(x >= 298 && x <= 302 && y === 411 &&
-        z >= 30 && z <= 35)) return false;
+        z >= 30 && z <= 40)) return false;
   return true;
 }
 
