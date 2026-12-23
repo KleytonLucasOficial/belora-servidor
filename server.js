@@ -437,15 +437,16 @@ function posicaoValida(x, y, z) {
   // pedra do chao ao piso z=30 em todo o retangulo,
   // sem excecao de loja escavada.
   // .185: altar de pedra da escadaria na faixa norte
-  // (y=468/499, largura toda por dentro), dois
-  // niveis pra cima do piso: z=31 em y=468/483 e
-  // topo z=32 em y=484/499, parede do fundo em
-  // y=500. Dentro da pedra do altar nao e posicao
-  // valida: em cima dele, so no nivel dele ou no
-  // pulo acima.
+  // (y=468/499, largura toda por dentro), parede do
+  // fundo em y=500. Correcao de Kleyton em
+  // 2026-12-23 (.188): os dois niveis sao no mesmo
+  // lugar -- plataforma unica com o topo em z=32 na
+  // faixa inteira, sem degrau intermediario. Dentro
+  // da pedra do altar nao e posicao valida: em cima
+  // dele, so no topo z=32 ou no pulo acima.
   const alturaAltar = (x >= 273 && x <= 327 &&
       y >= 468 && y <= 499)
-    ? (y <= 483 ? 31 : 32) : 30;
+    ? 32 : 30;
   if (x >= 272 && x <= 328 && y >= 411 && y <= 500 &&
       !(x >= 273 && x <= 327 && y >= 412 && y <= 499 &&
         z >= alturaAltar && z <= 40) &&
