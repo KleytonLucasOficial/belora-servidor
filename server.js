@@ -671,8 +671,8 @@ const servidor = http.createServer((req, res) => {
         // (borracha), tipo 11 (pedra pesada dos muros da
         // cidade, .175) e tipo 12 (vidro grosso fume do
         // teto envidracado do templo, .180) passam de
-        // 99, entao o teto e 129.
-        if (extra === null || extra < 0 || extra > 129) continue;
+        // 99, entao o teto e 139 (tipo 13, ardosia .181).
+        if (extra === null || extra < 0 || extra > 139) continue;
         if (!posicaoValida(ex, ey, ez)) continue;
         // Pagando (tipo 7, .132): so o som de pagamento
         // de quem pagou, para quem estiver perto ouvir
