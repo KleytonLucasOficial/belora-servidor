@@ -663,7 +663,10 @@ const servidor = http.createServer((req, res) => {
         } else continue;
         if (seqJogador === null || seqJogador <= j.ultimoEvento) continue;
         if (tipo === null || tipo < 0 || tipo > 7) continue;
-        if (extra === null || extra < 0 || extra > 99) continue;
+        // Extra do esbarra e tipo*10+direcao: tipo 10
+        // (borracha) e tipo 11 (pedra pesada dos muros da
+        // cidade, .175) passam de 99, entao o teto e 119.
+        if (extra === null || extra < 0 || extra > 119) continue;
         if (!posicaoValida(ex, ey, ez)) continue;
         // Pagando (tipo 7, .132): so o som de pagamento
         // de quem pagou, para quem estiver perto ouvir
