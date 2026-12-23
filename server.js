@@ -410,17 +410,21 @@ function posicaoValida(x, y, z) {
   // y=428 x=312/316 e laterais x=311 e x=317,
   // y=428/430. Ninguem fica dentro do balcao nem
   // atras dele, em qualquer altura do pulo.
-  const protecaoBalcaoLoja = (y === 428 &&
-      ((x >= 284 && x <= 288) ||
-       (x >= 312 && x <= 316))) ||
-    (y >= 428 && y <= 430 &&
-      (x === 283 || x === 289 || x === 311 || x === 317));
-  const areaBalcaoLoja = y >= 429 && y <= 430 &&
-    ((x >= 284 && x <= 288) || (x >= 312 && x <= 316));
-  // Balcao de loja so barra no andar da loja (.177):
-  // por cima, no piso do templo (z=30), a mesma celula
-  // e piso livre do templo e posicao valida.
-  if ((protecaoBalcaoLoja || areaBalcaoLoja) && z < 20)
+  // .184: lojas no canto nordeste, uma do lado da
+  // outra: armeiro x=449/469, ferreiro x=475/495,
+  // y=475/495, portas sul x=459/485. Balcoes 5x2 na
+  // parede norte: armeiro interno x=457/461,
+  // y=493/494, NPC (459, 494), frente y=492 e
+  // laterais x=456/462; ferreiro interno x=483/487,
+  // NPC (485, 494), laterais x=482/488.
+  const protecaoBalcaoLoja = (y === 492 &&
+      ((x >= 457 && x <= 461) ||
+       (x >= 483 && x <= 487))) ||
+    (y >= 492 && y <= 494 &&
+      (x === 456 || x === 462 || x === 482 || x === 488));
+  const areaBalcaoLoja = y >= 493 && y <= 494 &&
+    ((x >= 457 && x <= 461) || (x >= 483 && x <= 487));
+  if ((protecaoBalcaoLoja || areaBalcaoLoja) && z < 11)
     return false;
   // Templo no topo, 55x55 por dentro (paredes
   // x=272/328, y=411/467, piso z=30): posicao valida no
@@ -430,17 +434,10 @@ function posicaoValida(x, y, z) {
   // 2026-12-21: pode, faz sentido nao flutuar): parede,
   // base e telhado nao sao lugar de ficar, e ninguem
   // fica embaixo do templo.
-  // Lojas do armeiro (x=276/296) e do ferreiro
-  // (x=304/324), 21x21x21 debaixo do templo, frente
-  // sul em y=411 e portas em x=286/314: interior livre
-  // e portas sao posicao/evento validos no chao/pulo.
-  const dentroLoja = ((x >= 277 && x <= 295) ||
-      (x >= 305 && x <= 323)) && y >= 412 && y <= 430 &&
-    z >= 0 && z <= 5;
-  const portaLoja = (x === 286 || x === 314) &&
-    y === 411 && z >= 0 && z <= 6;
+  // .184: nada debaixo do templo, base macica de
+  // pedra do chao ao piso z=30 em todo o retangulo,
+  // sem excecao de loja escavada.
   if (x >= 272 && x <= 328 && y >= 411 && y <= 467 &&
-      !dentroLoja && !portaLoja &&
       !(x >= 273 && x <= 327 && y >= 412 && y <= 466 &&
         z >= 30 && z <= 40) &&
       !(x >= 298 && x <= 302 && y === 411 &&
