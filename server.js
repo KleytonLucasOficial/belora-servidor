@@ -61,7 +61,7 @@ function npcCelulaLivre(x, y) {
     || y < NPC_PRACA.yMin || y > NPC_PRACA.yMax) return false;
   if (x >= NPC_FONTE.xMin && x <= NPC_FONTE.xMax
     && y >= NPC_FONTE.yMin && y <= NPC_FONTE.yMax) return false;
-  if (x >= 272 && x <= 328 && y >= 411 && y <= 467) return false;
+  if (x >= 272 && x <= 328 && y >= 411 && y <= 500) return false; // .185: templo estendido ate o limite, altar ao norte
   if (x >= 298 && x <= 302 && y >= 371 && y <= 410) return false;
   if ((x === 297 || x === 303) && y >= 371 && y <= 410) return false;
   if ((x === 1 || x === 32) && y >= 469 && y <= 500) return false;
@@ -426,20 +426,29 @@ function posicaoValida(x, y, z) {
     ((x >= 457 && x <= 461) || (x >= 483 && x <= 487));
   if ((protecaoBalcaoLoja || areaBalcaoLoja) && z < 11)
     return false;
-  // Templo no topo, 55x55 por dentro (paredes
-  // x=272/328, y=411/467, piso z=30): posicao valida no
-  // interior livre (x=273/327, y=412/466, z=30/40 no
-  // pulo) e no portal (x=298/302, y=411, z=30/40, dez de altura .161). A
-  // base preenche ate o chao da cidade (Kleyton em
-  // 2026-12-21: pode, faz sentido nao flutuar): parede,
-  // base e telhado nao sao lugar de ficar, e ninguem
-  // fica embaixo do templo.
+  // Templo no topo (paredes x=272/328, y=411/500
+  // desde a .185, piso z=30): posicao valida no
+  // interior livre (x=273/327, y=412/499, z=30/40 no
+  // pulo) e no portal (x=298/302, y=411, z=30/40, dez
+  // de altura .161). A base preenche ate o chao da
+  // cidade: parede, base e telhado nao sao lugar de
+  // ficar, e ninguem fica embaixo do templo.
   // .184: nada debaixo do templo, base macica de
   // pedra do chao ao piso z=30 em todo o retangulo,
   // sem excecao de loja escavada.
-  if (x >= 272 && x <= 328 && y >= 411 && y <= 467 &&
-      !(x >= 273 && x <= 327 && y >= 412 && y <= 466 &&
-        z >= 30 && z <= 40) &&
+  // .185: altar de pedra da escadaria na faixa norte
+  // (y=468/499, largura toda por dentro), dois
+  // niveis pra cima do piso: z=31 em y=468/483 e
+  // topo z=32 em y=484/499, parede do fundo em
+  // y=500. Dentro da pedra do altar nao e posicao
+  // valida: em cima dele, so no nivel dele ou no
+  // pulo acima.
+  const alturaAltar = (x >= 273 && x <= 327 &&
+      y >= 468 && y <= 499)
+    ? (y <= 483 ? 31 : 32) : 30;
+  if (x >= 272 && x <= 328 && y >= 411 && y <= 500 &&
+      !(x >= 273 && x <= 327 && y >= 412 && y <= 499 &&
+        z >= alturaAltar && z <= 40) &&
       !(x >= 298 && x <= 302 && y === 411 &&
         z >= 30 && z <= 40)) return false;
   return true;
