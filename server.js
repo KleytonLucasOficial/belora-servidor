@@ -420,7 +420,7 @@ function posicaoValida(x, y, z) {
   // Balcao de loja so barra no andar da loja (.177):
   // por cima, no piso do templo (z=30), a mesma celula
   // e piso livre do templo e posicao valida.
-  if ((protecaoBalcaoLoja || areaBalcaoLoja) && z < 21)
+  if ((protecaoBalcaoLoja || areaBalcaoLoja) && z < 20)
     return false;
   // Templo no topo, 55x55 por dentro (paredes
   // x=272/328, y=411/467, piso z=30): posicao valida no
