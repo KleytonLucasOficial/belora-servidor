@@ -487,15 +487,24 @@ function posicaoValida(x, y, z) {
   // interior da loja e do elevador dos dois andares
   // sao validos.
   const posteElevador = x === 492 && y === 499;
+  // .234: barreira de pedra na frente do
+  // elevador (492, 493/499) nos dois andares,
+  // botao nela em (492, 498); poste saiu. A
+  // porta (492/493, 495/497) e valida; a pedra
+  // acima dela (z=7 ate o teto) nao e lugar.
+  const fachadaElevador = x === 492 &&
+    y >= 493 && y <= 499;
   // .228: elevador tecnologico, portas abertas pra
   // entrar e sair andando: a celula da porta
   // (493, 495/497) e lugar valido nos dois andares,
   // na altura da porta de cada um. Parede, bloco e
   // poste continuam invalidos.
-  const portaElevador = x === 493 && y >= 495 &&
-    y <= 497 && (z <= 6 || (z >= 11 && z <= 17));
+  const portaElevador = (x === 492 || x === 493) &&
+    y >= 495 && y <= 497 &&
+    (z <= 6 || (z >= 11 && z <= 17));
   if (((paredeMetalElevador && !portaElevador) ||
-      blocoElevador || posteElevador) && z < 22)
+      blocoElevador ||
+      (fachadaElevador && !portaElevador)) && z < 22)
     return false;
   // Templo no topo (paredes x=272/328, y=411/500
   // desde a .185, piso z=30): posicao valida no
@@ -758,8 +767,9 @@ const servidor = http.createServer((req, res) => {
         // que ninguem ocupa mas que sao a origem
         // certa do som, nos dois andares.
         const eventoElevador = tipo === 4 &&
-          ((extra === 3 && ex === 493 && ey === 496) ||
-           (extra === 4 && ex === 492 && ey === 499)) &&
+          (((extra === 3 || extra === 5 || extra === 6) &&
+              ex === 492 && ey === 496) ||
+           (extra === 4 && ex === 492 && ey === 498)) &&
           (ez === 0 || ez === 11);
         if (!eventoElevador && !posicaoValida(ex, ey, ez))
           continue;
