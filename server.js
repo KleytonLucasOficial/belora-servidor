@@ -426,13 +426,23 @@ function posicaoValida(x, y, z) {
   // (469, 499), frente y=497 e laterais x=466/472;
   // ferreiro interno x=488/492, NPC (490, 499),
   // laterais x=487/493.
+  // .220: armeiro e ferreiro trazidos pra oeste e
+  // loja de roupas no canto nordeste, as 3 coladas
+  // uma na outra e no limite do mapa: armeiro
+  // x=438/458, ferreiro x=459/479, roupas x=480/500,
+  // y=480/500, portas sul x=448/469/490. Balcoes so
+  // no armeiro (interno x=446/450, NPC (448, 499),
+  // laterais x=445/451) e no ferreiro (interno
+  // x=467/471, NPC (469, 499), laterais x=466/472);
+  // a loja de roupas por enquanto sem balcao e sem
+  // NPC, particularidade dele depois.
   const protecaoBalcaoLoja = (y === 497 &&
-      ((x >= 467 && x <= 471) ||
-       (x >= 488 && x <= 492))) ||
+      ((x >= 446 && x <= 450) ||
+       (x >= 467 && x <= 471))) ||
     (y >= 497 && y <= 499 &&
-      (x === 466 || x === 472 || x === 487 || x === 493));
+      (x === 445 || x === 451 || x === 466 || x === 472));
   const areaBalcaoLoja = y >= 498 && y <= 499 &&
-    ((x >= 467 && x <= 471) || (x >= 488 && x <= 492));
+    ((x >= 446 && x <= 450) || (x >= 467 && x <= 471));
   if ((protecaoBalcaoLoja || areaBalcaoLoja) && z < 11)
     return false;
   // Templo no topo (paredes x=272/328, y=411/500
