@@ -473,11 +473,22 @@ function posicaoValida(x, y, z) {
   // x=494/498, y=494/498 e entrada validos.
   const paredeMetalElevador =
     x >= 493 && x <= 499 && y >= 493 && y <= 499 &&
-    (x === 493 || x === 499 || y === 493 || y === 499) &&
-    !(x === 493 && y === 496);
+    (x === 493 || x === 499 || y === 493 || y === 499);
   const blocoElevador = x >= 493 && x <= 499 &&
     y >= 480 && y <= 492;
-  if ((paredeMetalElevador || blocoElevador) && z < 11)
+  // .225: porta do elevador nos 3 espacos centrais
+  // (493, 495/497), segundo andar da loja de roupas
+  // igual ao primeiro (piso z=11, paredes z=11/21,
+  // telhado z=22, elevador no mesmo lugar com teto
+  // z=21, preenchimento no mesmo lugar) e poste de
+  // ferro com botao em (492, 499) nos dois andares.
+  // Parede/porta do elevador, bloco e poste nao sao
+  // lugar de ficar em nenhum dos dois andares;
+  // interior da loja e do elevador dos dois andares
+  // sao validos.
+  const posteElevador = x === 492 && y === 499;
+  if ((paredeMetalElevador || blocoElevador ||
+      posteElevador) && z < 22)
     return false;
   // Templo no topo (paredes x=272/328, y=411/500
   // desde a .185, piso z=30): posicao valida no
@@ -733,8 +744,18 @@ const servidor = http.createServer((req, res) => {
         // teto envidracado do templo, .180) passam de
         // 99, entao o teto e 149 (tipo 13 forro de
         // ardosia .181, tipo 14 telhado por fora .183).
-        if (extra === null || extra < 0 || extra > 159) continue; // tipo 15 metal do elevador (.223)
-        if (!posicaoValida(ex, ey, ez)) continue;
+        if (extra === null || extra < 0 || extra > 169) continue; // tipo 15 metal (.223), tipo 16 poste do botao (.225)
+        // Portas/botao do elevador (.225, evento da
+        // porta extra 3/4): o som sai da porta
+        // (493, 496) ou do poste (492, 499), celulas
+        // que ninguem ocupa mas que sao a origem
+        // certa do som, nos dois andares.
+        const eventoElevador = tipo === 4 &&
+          ((extra === 3 && ex === 493 && ey === 496) ||
+           (extra === 4 && ex === 492 && ey === 499)) &&
+          (ez === 0 || ez === 11);
+        if (!eventoElevador && !posicaoValida(ex, ey, ez))
+          continue;
         // Pagando (tipo 7, .132): so o som de pagamento
         // de quem pagou, para quem estiver perto ouvir
         // posicional. Extra e o vendedor/cozinheira
