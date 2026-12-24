@@ -487,8 +487,15 @@ function posicaoValida(x, y, z) {
   // interior da loja e do elevador dos dois andares
   // sao validos.
   const posteElevador = x === 492 && y === 499;
-  if ((paredeMetalElevador || blocoElevador ||
-      posteElevador) && z < 22)
+  // .228: elevador tecnologico, portas abertas pra
+  // entrar e sair andando: a celula da porta
+  // (493, 495/497) e lugar valido nos dois andares,
+  // na altura da porta de cada um. Parede, bloco e
+  // poste continuam invalidos.
+  const portaElevador = x === 493 && y >= 495 &&
+    y <= 497 && (z <= 6 || (z >= 11 && z <= 17));
+  if (((paredeMetalElevador && !portaElevador) ||
+      blocoElevador || posteElevador) && z < 22)
     return false;
   // Templo no topo (paredes x=272/328, y=411/500
   // desde a .185, piso z=30): posicao valida no
