@@ -465,11 +465,18 @@ function posicaoValida(x, y, z) {
   // macico ao sul (x=494/499, y=480/493). Ninguem
   // fica dentro da parede de metal nem do bloco;
   // interior do elevador e abertura sao validos.
+  // .224: paredes proprias de metal nos quatro
+  // lados (x=493/499, y=493/499, entrada em
+  // (493, 496): 3 de parede ao sul e 3 ao norte),
+  // separadas da parede da loja e do bloco ao sul
+  // (x=493/499, y=480/492). Interior 5x5
+  // x=494/498, y=494/498 e entrada validos.
   const paredeMetalElevador =
-    (x === 494 && y >= 495 && y <= 499 && y !== 497) ||
-    (y === 494 && x >= 494 && x <= 499);
-  const blocoElevador = x >= 494 && x <= 499 &&
-    y >= 480 && y <= 493;
+    x >= 493 && x <= 499 && y >= 493 && y <= 499 &&
+    (x === 493 || x === 499 || y === 493 || y === 499) &&
+    !(x === 493 && y === 496);
+  const blocoElevador = x >= 493 && x <= 499 &&
+    y >= 480 && y <= 492;
   if ((paredeMetalElevador || blocoElevador) && z < 11)
     return false;
   // Templo no topo (paredes x=272/328, y=411/500
