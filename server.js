@@ -252,7 +252,7 @@ const MAX_SESSOES_POR_IP = 8;
 const MAX_EVENTOS_POR_PEDIDO = 40;
 const MAX_CONVERSAS_GUARDADAS = 200;
 const MAX_EVENTOS_GUARDADOS = 2000;
-const SUPERFICIES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]); // 14: piso do templo (Passo05)
+const SUPERFICIES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]); // 14: piso do templo (Passo05); 15: altar; 16: piso de aluminio do elevador (.223)
 
 // Presenca estavel por pessoa (2026-12-20, flood do Online):
 // sessao antiga e sessao nova da mesma pessoa conviviam ate
@@ -457,6 +457,20 @@ function posicaoValida(x, y, z) {
   const areaBalcaoLoja = y >= 498 && y <= 499 &&
     ((x >= 434 && x <= 438) || (x >= 456 && x <= 460));
   if ((protecaoBalcaoLoja || areaBalcaoLoja) && z < 11)
+    return false;
+  // .223: elevador no canto nordeste da loja de
+  // roupas, interior 5x5 (x=495/499, y=495/499),
+  // parede oeste de metal x=494 com abertura em
+  // (494, 497), parede sul de metal y=494 e bloco
+  // macico ao sul (x=494/499, y=480/493). Ninguem
+  // fica dentro da parede de metal nem do bloco;
+  // interior do elevador e abertura sao validos.
+  const paredeMetalElevador =
+    (x === 494 && y >= 495 && y <= 499 && y !== 497) ||
+    (y === 494 && x >= 494 && x <= 499);
+  const blocoElevador = x >= 494 && x <= 499 &&
+    y >= 480 && y <= 493;
+  if ((paredeMetalElevador || blocoElevador) && z < 11)
     return false;
   // Templo no topo (paredes x=272/328, y=411/500
   // desde a .185, piso z=30): posicao valida no
@@ -712,7 +726,7 @@ const servidor = http.createServer((req, res) => {
         // teto envidracado do templo, .180) passam de
         // 99, entao o teto e 149 (tipo 13 forro de
         // ardosia .181, tipo 14 telhado por fora .183).
-        if (extra === null || extra < 0 || extra > 149) continue;
+        if (extra === null || extra < 0 || extra > 159) continue; // tipo 15 metal do elevador (.223)
         if (!posicaoValida(ex, ey, ez)) continue;
         // Pagando (tipo 7, .132): so o som de pagamento
         // de quem pagou, para quem estiver perto ouvir
