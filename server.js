@@ -492,8 +492,11 @@ function posicaoValida(x, y, z) {
   // botao nela em (492, 498); poste saiu. A
   // porta (492/493, 495/497) e valida; a pedra
   // acima dela (z=7 ate o teto) nao e lugar.
+  // .242: parede completada pra tras (relato de
+  // Kleyton): a fachada desce ate a parede sul da
+  // loja (492, 480/499), alinhada com o arco.
   const fachadaElevador = x === 492 &&
-    y >= 493 && y <= 499;
+    y >= 480 && y <= 499;
   // .228: elevador tecnologico, portas abertas pra
   // entrar e sair andando: a celula da porta
   // (493, 495/497) e lugar valido nos dois andares,
