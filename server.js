@@ -436,13 +436,26 @@ function posicaoValida(x, y, z) {
   // x=467/471, NPC (469, 499), laterais x=466/472);
   // a loja de roupas por enquanto sem balcao e sem
   // NPC, particularidade dele depois.
+  // .222: 20 por 20 e 20 passos por 20 passos DENTRO,
+  // paredes por fora (pedido de Kleyton em
+  // 2026-12-24). Armeiro paredes x=425/446, interior
+  // x=426/445; ferreiro paredes x=447/468, interior
+  // x=448/467; roupas paredes x=469/500, interior
+  // 30x20 x=470/499; todas paredes y=479/500,
+  // interior y=480/499, portas sul x=436/458/485.
+  // Balcoes so no armeiro (interno x=434/438, NPC
+  // (436, 499), laterais x=433/439) e no ferreiro
+  // (interno x=456/460, NPC (458, 499), laterais
+  // x=455/461); roupas sem balcao e sem NPC.
+  // Restaurante conferido: interior 30x30 por
+  // dentro, x=2/31, y=470/499, paredes por fora.
   const protecaoBalcaoLoja = (y === 497 &&
-      ((x >= 446 && x <= 450) ||
-       (x >= 467 && x <= 471))) ||
+      ((x >= 434 && x <= 438) ||
+       (x >= 456 && x <= 460))) ||
     (y >= 497 && y <= 499 &&
-      (x === 445 || x === 451 || x === 466 || x === 472));
+      (x === 433 || x === 439 || x === 455 || x === 461));
   const areaBalcaoLoja = y >= 498 && y <= 499 &&
-    ((x >= 446 && x <= 450) || (x >= 467 && x <= 471));
+    ((x >= 434 && x <= 438) || (x >= 456 && x <= 460));
   if ((protecaoBalcaoLoja || areaBalcaoLoja) && z < 11)
     return false;
   // Templo no topo (paredes x=272/328, y=411/500
