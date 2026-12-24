@@ -471,11 +471,17 @@ function posicaoValida(x, y, z) {
   // separadas da parede da loja e do bloco ao sul
   // (x=493/499, y=480/492). Interior 5x5
   // x=494/498, y=494/498 e entrada validos.
+  // .246: esquema inteiro mais pra sul, meio da
+  // parede leste (cabine y=487/491, paredes
+  // y=486/492, porta y=488/490, botao (492, 491)),
+  // mesmo la em cima; espaco norte antigo
+  // (y=493/499) preenchido com pedra, bloco igual
+  // ao do sul (y=480/485).
   const paredeMetalElevador =
-    x >= 493 && x <= 499 && y >= 493 && y <= 499 &&
-    (x === 493 || x === 499 || y === 493 || y === 499);
+    x >= 493 && x <= 499 && y >= 486 && y <= 492 &&
+    (x === 493 || x === 499 || y === 486 || y === 492);
   const blocoElevador = x >= 493 && x <= 499 &&
-    y >= 480 && y <= 492;
+    ((y >= 480 && y <= 485) || (y >= 493 && y <= 499));
   // .225: porta do elevador nos 3 espacos centrais
   // (493, 495/497), segundo andar da loja de roupas
   // igual ao primeiro (piso z=11, paredes z=11/21,
@@ -509,10 +515,10 @@ function posicaoValida(x, y, z) {
   // passar por baixo do arco e a pedra em volta
   // e por cima de z=7 ate o teto invalida.
   const portaElevador = x === 493 &&
-    y >= 495 && y <= 497 &&
+    y >= 488 && y <= 490 &&
     (z <= 6 || (z >= 11 && z <= 17));
   const arcoElevador = x === 492 &&
-    y >= 495 && y <= 497 &&
+    y >= 488 && y <= 490 &&
     (z <= 6 || (z >= 11 && z <= 17));
   if (((paredeMetalElevador && !portaElevador) ||
       blocoElevador ||
