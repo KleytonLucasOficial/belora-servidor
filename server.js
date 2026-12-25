@@ -252,7 +252,7 @@ const MAX_SESSOES_POR_IP = 8;
 const MAX_EVENTOS_POR_PEDIDO = 40;
 const MAX_CONVERSAS_GUARDADAS = 200;
 const MAX_EVENTOS_GUARDADOS = 2000;
-const SUPERFICIES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]); // 14: piso do templo (Passo05); 15: altar; 16: piso de aluminio do elevador (.223)
+const SUPERFICIES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]); // 14: piso do templo (Passo05); 15: altar; 16: carpete da cabine do elevador; 17: trilho de ferro da porta do elevador (.260)
 
 // Presenca estavel por pessoa (2026-12-20, flood do Online):
 // sessao antiga e sessao nova da mesma pessoa conviviam ate
