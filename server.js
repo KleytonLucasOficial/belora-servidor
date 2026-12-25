@@ -779,15 +779,26 @@ const servidor = http.createServer((req, res) => {
         // 99, entao o teto e 149 (tipo 13 forro de
         // ardosia .181, tipo 14 telhado por fora .183).
         if (extra === null || extra < 0 || extra > 169) continue; // tipo 15 metal (.223), tipo 16 poste do botao (.225)
-        // Portas/botao do elevador (.225, evento da
-        // porta extra 3/4): o som sai da porta
-        // (493, 496) ou do poste (492, 499), celulas
-        // que ninguem ocupa mas que sao a origem
-        // certa do som, nos dois andares.
+        // Portas/campainha/botao do elevador (.248,
+        // pedido de Kleyton em 2026-12-25 05:07:
+        // quem usa o elevador perto se ouve, porta
+        // abrindo e fechando, campainha e botao
+        // apertando; no outro andar nada se ouve,
+        // lugar diferente, quem recebe confere o
+        // andar). Origens atuais do esquema no meio
+        // da parede leste (.246): porta abrindo (3)
+        // e fechando (6, inclusive fechando de
+        // dentro) em (492, 489), campainha (5) em
+        // (493, 489) e botao (4) no cantinho
+        // (492, 491), nos dois andares. Antes o
+        // servidor ainda esperava as coordenadas
+        // antigas do canto norte e descartava o
+        // som do outro na porta e no botao.
         const eventoElevador = tipo === 4 &&
-          (((extra === 3 || extra === 5 || extra === 6) &&
-              ex === 493 && ey === 496) ||
-           (extra === 4 && ex === 492 && ey === 498)) &&
+          ((((extra === 3 || extra === 6) &&
+              ex === 492 && ey === 489) ||
+            (extra === 5 && ex === 493 && ey === 489) ||
+            (extra === 4 && ex === 492 && ey === 491))) &&
           (ez === 0 || ez === 11);
         if (!eventoElevador && !posicaoValida(ex, ey, ez))
           continue;
