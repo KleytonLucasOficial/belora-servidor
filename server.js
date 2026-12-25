@@ -1022,6 +1022,29 @@ const servidor = http.createServer((req, res) => {
         linhas.push('telepatiaResultado=' +
           [r.seq, r.pedido, r.estado, r.nomeDestino].join('|'));
       }
+      // Saida limpa (.251, pedido de Kleyton em
+      // 2026-12-25 06:10): atualizando pelo F2 com
+      // varias pessoas conectadas, o jogo salva,
+      // avisa que esta saindo, fecha e abre de novo.
+      // A presenca some na hora pros outros, sem
+      // esperar os 15 segundos de silencio, e a
+      // sessao antiga nao fica presa na lista. Se
+      // outra sessao da mesma pessoa continua ativa,
+      // a presenca dela fica. Cliente antigo nunca
+      // manda sair e continua como sempre.
+      if (campo.sair === '1') {
+        j.visto = Date.now() - 20000;
+        let outraSessaoAtiva = false;
+        for (const o of jogadores.values()) {
+          if (o.id !== id
+              && nomeNormalizado(o.nomeBase) === chavePresenca
+              && Date.now() - o.visto <= 15000)
+            outraSessaoAtiva = true;
+        }
+        if (!outraSessaoAtiva && presenca)
+          presenca.visto = Date.now() - 20000;
+        linhas.push('saiu=1');
+      }
       responder(res, 200, linhas);
     } catch (e) {
       responder(res, 400, ['ok=0', 'erro=formato']);
