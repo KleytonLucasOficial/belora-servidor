@@ -671,7 +671,7 @@ const servidor = http.createServer((req, res) => {
         if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) id = crypto.randomUUID();
         j = {
           id, publico: crypto.randomUUID(), ip,
-          nomeBase: 'Jogador', nome: 'Jogador',
+          nomeBase: 'Jogador', nome: 'Jogador', descricaoFisica: '',
           x: 300, y: 300, z: 0, passo: 0, superficie: 3,
           visto: Date.now(), ultimoEvento: 0, posicaoAceita: false,
           ultimoEventoPos: null, sessaoHash: null, mapa: 'cidade',
@@ -721,6 +721,14 @@ const servidor = http.createServer((req, res) => {
       if (/^[a-z0-9-]{1,30}$/.test(mapaPedido)) j.mapa = mapaPedido;
       const nomePedido = textoLimpo(campo.nome, 30);
       if (nomePedido) j.nomeBase = nomePedido;
+      // Descricao fisica que a pessoa configurou (.276,
+      // pedido de Kleyton em 2026-12-26): vai junto da
+      // presenca para o apostrofo do menu de jogadores
+      // ler do outro lado. Cliente antigo nao manda o
+      // campo e a descricao fica como estava; campo
+      // vazio limpa a descricao.
+      if ('descricaoFisica' in campo)
+        j.descricaoFisica = textoLimpo(campo.descricaoFisica, 300);
       j.nome = nomeDeExibicao(j);
       // Presenca estavel desta pessoa entre reconexoes.
       const chavePresenca = nomeNormalizado(j.nomeBase);
@@ -973,7 +981,8 @@ const servidor = http.createServer((req, res) => {
         if (nomeNormalizado(o.nomeBase) ===
             nomeNormalizado(j.nomeBase)) continue;
         linhas.push('jogador=' + [o.presencaPublico || o.publico,
-          o.nomeBase, o.x, o.y, o.z, o.passo, o.superficie].join('|'));
+          o.nomeBase, o.x, o.y, o.z, o.passo, o.superficie,
+          o.descricaoFisica || ''].join('|'));
       }
       let eventosEnviados = 0;
       for (const e of eventosPasso) {
