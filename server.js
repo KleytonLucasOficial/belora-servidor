@@ -458,6 +458,25 @@ function posicaoValida(x, y, z) {
     ((x >= 434 && x <= 438) || (x >= 456 && x <= 460));
   if ((protecaoBalcaoLoja || areaBalcaoLoja) && z < 11)
     return false;
+  // .269: balcao no primeiro andar da loja de
+  // personalizacao de roupas com NPC atras, como
+  // exatamente no ferreiro e no armeiro, de frente
+  // pra porta diretamente (porta x=480, NPC no
+  // mesmo eixo em (480, 499), interno x=478/482,
+  // y=498/499, frente y=497 e laterais x=477/483),
+  // e no segundo andar a mesma coisa, no mesmo
+  // lugar. Ninguem fica dentro do balcao nem atras
+  // dele, em qualquer altura do pulo, nos dois
+  // andares (z < 22). Sem voz, menu ou produtos
+  // ainda: logo adicionamos as coisas.
+  const protecaoBalcaoPersonalizacao =
+    (y === 497 && x >= 478 && x <= 482) ||
+    (y >= 497 && y <= 499 && (x === 477 || x === 483));
+  const areaBalcaoPersonalizacao =
+    y >= 498 && y <= 499 && x >= 478 && x <= 482;
+  if ((protecaoBalcaoPersonalizacao ||
+      areaBalcaoPersonalizacao) && z < 22)
+    return false;
   // .223: elevador no canto nordeste da loja de
   // roupas, interior 5x5 (x=495/499, y=495/499),
   // parede oeste de metal x=494 com abertura em
